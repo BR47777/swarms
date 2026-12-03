@@ -15,7 +15,11 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
-from bazai_agent.execution import AgentBackend, run_agent
+from bazai_agent.execution import (
+    AgentBackend,
+    SwarmWorkflow,
+    run_agent,
+)
 from bazai_agent.protocols import router as protocols_router
 
 load_dotenv(Path(__file__).with_name(".env"), override=False)
@@ -42,6 +46,7 @@ class TaskRequest(BaseModel):
     task: str = Field(min_length=1, max_length=10_000)
     api_key: SecretStr | None = None
     backend: Literal["swarms", "openai_agents"] = "openai_agents"
+    workflow: SwarmWorkflow = "single_agent"
 
     @field_validator("task")
     @classmethod
@@ -74,6 +79,7 @@ class TaskResponse(BaseModel):
         usage: Provider-reported token counts, when available.
         cost_usd: Provider-reported cost, when available.
         backend: The agent runtime used for this task.
+        workflow: The Swarms structure used for this task, when selected.
 
     Returns:
         A structured run result.
@@ -87,6 +93,7 @@ class TaskResponse(BaseModel):
     usage: dict[str, int] | None = None
     cost_usd: float | None = None
     backend: AgentBackend | None = None
+    workflow: SwarmWorkflow | None = None
 
 
 class RunStatusResponse(BaseModel):
@@ -132,6 +139,19 @@ HTML_PAGE = """<!doctype html>
         <option value="openai_agents">OpenAI Agents SDK</option>
         <option value="swarms">Swarms Agent</option>
       </select>
+      <label for="workflow">Swarms workflow</label>
+      <select id="workflow" name="workflow" disabled>
+        <option value="single_agent">Single Swarms Agent</option>
+        <option value="sequential">SequentialWorkflow</option>
+        <option value="concurrent">ConcurrentWorkflow</option>
+        <option value="agent_rearrange">AgentRearrange</option>
+        <option value="graph">GraphWorkflow</option>
+        <option value="swarm_router">SwarmRouter</option>
+        <option value="mixture_of_agents">MixtureOfAgents</option>
+        <option value="group_chat">GroupChat</option>
+        <option value="hierarchical">HierarchicalSwarm</option>
+        <option value="social_algorithms">SocialAlgorithms</option>
+      </select>
       <label for="task">Task</label>
       <textarea id="task" name="task" maxlength="10000" required>Explain how to design a secure 1 PB IBM Db2 to Snowflake and AWS migration architecture.</textarea>
       <button id="submit" type="submit">Run agent</button>
@@ -150,6 +170,12 @@ HTML_PAGE = """<!doctype html>
       const details = document.querySelector("#details");
       const metadata = document.querySelector("#metadata");
       const answer = document.querySelector("#answer");
+      const backend = document.querySelector("#backend");
+      const workflow = document.querySelector("#workflow");
+
+      backend.addEventListener("change", () => {
+        workflow.disabled = backend.value !== "swarms";
+      });
 
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -164,7 +190,8 @@ HTML_PAGE = """<!doctype html>
             body: JSON.stringify({
               task: document.querySelector("#task").value,
               api_key: document.querySelector("#api-key").value,
-              backend: document.querySelector("#backend").value
+              backend: backend.value,
+              workflow: workflow.value
             })
           });
           const started = await startResponse.json();
@@ -205,6 +232,7 @@ HTML_PAGE = """<!doctype html>
         status.textContent = result.success === true ? "Success" : "Failure";
         metadata.textContent = JSON.stringify({
           backend: result.backend ?? "Not started",
+          workflow: result.workflow ?? null,
           error_type: result.error_type ?? null,
           execution_seconds: result.execution_seconds ?? null,
           usage: result.usage ?? "Not reported",
@@ -306,6 +334,7 @@ def _json_error(
     execution_seconds: float = 0.0,
     usage: dict[str, int] | None = None,
     backend: AgentBackend | None = None,
+    workflow: SwarmWorkflow | None = None,
 ) -> JSONResponse:
     """Create a structured error response without exposing provider details.
 
@@ -315,6 +344,7 @@ def _json_error(
         execution_seconds: Elapsed execution time, if a run was started.
         usage: Provider-reported token counts, when available.
         backend: The selected agent runtime, when available.
+        workflow: The selected Swarms workflow, when available.
 
     Returns:
         A JSON response describing the failed run.
@@ -325,6 +355,7 @@ def _json_error(
         execution_seconds=execution_seconds,
         usage=usage,
         backend=backend,
+        workflow=workflow,
     )
     return JSONResponse(
         status_code=status_code, content=result.model_dump()
@@ -371,6 +402,7 @@ def _execute_task(
     task: str,
     api_key: str,
     backend: AgentBackend,
+    workflow: SwarmWorkflow,
 ) -> None:
     """Execute an accepted task and save its result for polling.
 
@@ -379,6 +411,7 @@ def _execute_task(
         task: The validated task text.
         api_key: The key used for this run.
         backend: The selected agent runtime.
+        workflow: The selected Swarms workflow.
 
     Returns:
         None.
@@ -389,6 +422,7 @@ def _execute_task(
             task=task,
             api_key=api_key,
             backend=backend,
+            workflow=workflow,
         )
         result = TaskResponse(
             success=True,
@@ -396,6 +430,7 @@ def _execute_task(
             execution_seconds=perf_counter() - started_at,
             usage=usage,
             backend=backend,
+            workflow=workflow,
         )
     except Exception as error:  # noqa: BLE001
         logger.error(
@@ -421,6 +456,7 @@ def _execute_task(
             error_type=type(error).__name__,
             execution_seconds=perf_counter() - started_at,
             backend=backend,
+            workflow=workflow,
         )
         logger.info(
             "BazAI run %s ended with status %s.", run_id, status_code
@@ -457,6 +493,18 @@ def run_task(
             "Enter an OpenAI API key or configure OPENAI_API_KEY for the server.",
             status_code=503,
             backend=request.backend,
+            workflow=request.workflow,
+        )
+
+    if (
+        request.backend == "openai_agents"
+        and request.workflow != "single_agent"
+    ):
+        return _json_error(
+            "Select the Swarms backend to use a Swarms workflow.",
+            status_code=400,
+            backend=request.backend,
+            workflow=request.workflow,
         )
 
     validation_started_at = perf_counter()
@@ -469,6 +517,7 @@ def run_task(
             status_code=validation_status or 502,
             execution_seconds=perf_counter() - validation_started_at,
             backend=request.backend,
+            workflow=request.workflow,
         )
 
     run_id = str(uuid4())
@@ -480,6 +529,7 @@ def run_task(
         request.task,
         api_key,
         request.backend,
+        request.workflow,
     )
     return {"run_id": run_id}
 

@@ -140,7 +140,22 @@ Never commit the `.env` file. The required model is `gpt-5.4`. To use the
 OpenAI Agents SDK, a task is run by a Director agent with up to six model turns;
 configured A2A and ACP peers are exposed to it as tools. To use the standalone
 Swarms backend, select it in the UI or set `BAZAI_DEFAULT_BACKEND=swarms` for
-protocol requests.
+protocol requests. Its model calls use RouteHub when
+`SWARMS_LLM_BACKEND=routehub` (the `.env.example` setting); set it to `litellm`
+to switch back. RouteHub is installed by the app requirements. `rustworkx` is
+not included because BazAI does not use GraphWorkflow.
+
+When `Swarms Agent` is selected, the `Swarms workflow` selector offers
+`SequentialWorkflow`, `ConcurrentWorkflow`, `AgentRearrange`, `GraphWorkflow`,
+`SwarmRouter`, `MixtureOfAgents`, `GroupChat`, `HierarchicalSwarm`, and
+`SocialAlgorithms`, in addition to the single-Agent option. Every Agent in a
+workflow receives the key for that request directly; the application does not
+set the process-wide `OPENAI_API_KEY` from UI input. Runs use `gpt-5.4` and
+bounded workflow loops. Usage is aggregated from participating agents when
+reported by the model provider. `HeavySwarm` and `AutoSwarmBuilder` are not
+offered because they construct internal LLM clients without a per-request key
+parameter; their support would require separate server-side credential
+configuration.
 
 Start the app from the repository root:
 
@@ -164,6 +179,7 @@ Optional environment variables in `bazai_agent/.env`:
 | Variable | Purpose |
 |---|---|
 | `BAZAI_DEFAULT_BACKEND` | Backend for inbound protocol calls: `openai_agents` (default) or `swarms`. |
+| `SWARMS_LLM_BACKEND` | LLM client used by the Swarms backend: `routehub` or `litellm`. |
 | `BAZAI_PROTOCOL_API_KEY` | Set a strong bearer token to enable inbound A2A and ACP task execution. If unset, those execution routes are disabled. |
 | `BAZAI_PUBLIC_URL` | Public base URL included in the A2A agent card. |
 | `BAZAI_A2A_AGENT_URL` | Base URL for one outbound A2A agent. |

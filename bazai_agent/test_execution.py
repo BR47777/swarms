@@ -62,6 +62,134 @@ def test_openai_agents_uses_request_key_and_reports_usage(
     assert captured["api_key"] == "request-only-test-key"
 
 
+def test_swarms_workflow_passes_key_to_every_agent_and_aggregates_usage(
+    monkeypatch,
+) -> None:
+    """Keep multi-agent keys per run and combine reported token usage."""
+    import swarms
+
+    captured_agents: list[dict[str, object]] = []
+    captured_workflow: dict[str, object] = {}
+
+    class FakeAgent:
+        def __init__(self, **kwargs):
+            captured_agents.append(kwargs)
+            self.agent_name = kwargs["agent_name"]
+            self.usage = {
+                "input_tokens": 4,
+                "output_tokens": 3,
+                "total_tokens": 7,
+            }
+
+    class FakeSequentialWorkflow:
+        def __init__(self, *, agents, max_loops, output_type):
+            captured_workflow["agents"] = agents
+            captured_workflow["max_loops"] = max_loops
+            captured_workflow["output_type"] = output_type
+
+        def run(self, task):
+            captured_workflow["task"] = task
+            return "Research-backed response"
+
+    monkeypatch.setattr(swarms, "Agent", FakeAgent)
+    monkeypatch.setattr(
+        swarms,
+        "SequentialWorkflow",
+        FakeSequentialWorkflow,
+    )
+
+    response, usage = execution.run_agent(
+        task="Explain the migration.",
+        api_key="per-run-key",
+        backend="swarms",
+        workflow="sequential",
+    )
+
+    assert response == "Research-backed response"
+    assert usage == {
+        "input_tokens": 8,
+        "output_tokens": 6,
+        "total_tokens": 14,
+    }
+    assert len(captured_agents) == 2
+    assert all(
+        agent["llm_api_key"] == "per-run-key"
+        for agent in captured_agents
+    )
+    assert captured_workflow["task"] == "Explain the migration."
+    assert captured_workflow["max_loops"] == 1
+
+
+def test_selectable_swarms_workflows_construct_without_model_calls(
+    monkeypatch,
+) -> None:
+    """Build every selectable structure without making provider requests."""
+    import swarms
+
+    captured_configs: list[dict[str, object]] = []
+    original_agent_init = swarms.Agent.__init__
+
+    def capture_agent_init(self, *args, **kwargs):
+        captured_configs.append(kwargs.copy())
+        original_agent_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(
+        swarms.Agent,
+        "__init__",
+        capture_agent_init,
+    )
+    monkeypatch.setattr(
+        swarms.Agent,
+        "run",
+        lambda self, *args, **kwargs: "Mock answer",
+    )
+
+    workflow_classes = [
+        swarms.SequentialWorkflow,
+        swarms.ConcurrentWorkflow,
+        swarms.AgentRearrange,
+        swarms.GraphWorkflow,
+        swarms.SwarmRouter,
+        swarms.MixtureOfAgents,
+        swarms.GroupChat,
+        swarms.HierarchicalSwarm,
+        swarms.SocialAlgorithms,
+    ]
+    for workflow_class in workflow_classes:
+        monkeypatch.setattr(
+            workflow_class,
+            "run",
+            lambda self, *args, **kwargs: "Mock answer",
+        )
+
+    workflows = [
+        "single_agent",
+        "sequential",
+        "concurrent",
+        "agent_rearrange",
+        "graph",
+        "swarm_router",
+        "mixture_of_agents",
+        "group_chat",
+        "hierarchical",
+        "social_algorithms",
+    ]
+    for workflow in workflows:
+        response, _usage = execution.run_agent(
+            task="Test task",
+            api_key="per-request-key",
+            backend="swarms",
+            workflow=workflow,
+        )
+        assert response == "Mock answer"
+
+    assert captured_configs
+    assert all(
+        config["llm_api_key"] == "per-request-key"
+        for config in captured_configs
+    )
+
+
 def test_acp_remote_tool_sends_configured_auth_and_task(
     monkeypatch,
 ) -> None:
@@ -168,7 +296,9 @@ def test_a2a_tool_calls_only_the_configured_remote(
 
     monkeypatch.setenv("BAZAI_A2A_AGENT_URL", "https://a2a.example")
     monkeypatch.setenv("BAZAI_A2A_AGENT_API_KEY", "remote-a2a-token")
-    monkeypatch.setattr(execution, "A2AClient", StubA2AClient)
+    import swarms
+
+    monkeypatch.setattr(swarms, "A2AClient", StubA2AClient)
     a2a_tool = execution.build_remote_tools()[0]
     tool_context = ToolContext(
         context=None,

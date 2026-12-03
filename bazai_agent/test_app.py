@@ -18,6 +18,8 @@ def test_home_page_contains_task_form() -> None:
     assert 'type="password"' in response.text
     assert "OpenAI Agents SDK" in response.text
     assert "Swarms Agent" in response.text
+    assert "SequentialWorkflow" in response.text
+    assert "SocialAlgorithms" in response.text
     assert "/api/run" in response.text
 
 
@@ -55,7 +57,7 @@ def test_success_returns_async_run_result_and_usage(
     monkeypatch.setattr(
         app_module,
         "run_agent",
-        lambda task, api_key, backend: (
+        lambda task, api_key, backend, workflow: (
             "A short summary.",
             {
                 "input_tokens": 12,
@@ -73,6 +75,7 @@ def test_success_returns_async_run_result_and_usage(
             "task": "Summarize this.",
             "api_key": "test-key",
             "backend": "swarms",
+            "workflow": "sequential",
         },
     )
 
@@ -86,6 +89,7 @@ def test_success_returns_async_run_result_and_usage(
     assert status.json()["result"]["usage"]["total_tokens"] == 20
     assert status.json()["result"]["cost_usd"] is None
     assert status.json()["result"]["backend"] == "swarms"
+    assert status.json()["result"]["workflow"] == "sequential"
 
 
 def test_timeout_and_execution_failures_are_reported(
@@ -118,7 +122,13 @@ def test_timeout_and_execution_failures_are_reported(
         ),
     ):
 
-        def fail_run(task, api_key, backend, failure=failure):
+        def fail_run(
+            task,
+            api_key,
+            backend,
+            workflow,
+            failure=failure,
+        ):
             raise failure
 
         monkeypatch.setattr(app_module, "run_agent", fail_run)
@@ -161,6 +171,28 @@ def test_invalid_key_prevents_agent_execution(monkeypatch) -> None:
     assert response.status_code == 401
     assert response.json()["success"] is False
     assert response.json()["error"] == "OpenAI rejected the API key."
+
+
+def test_swarms_workflow_requires_swarms_backend(monkeypatch) -> None:
+    """Reject Swarms workflow selections on the SDK backend."""
+    monkeypatch.setattr(
+        app_module,
+        "_validate_openai_key",
+        lambda api_key: (None, None),
+    )
+
+    response = client.post(
+        "/api/run",
+        json={
+            "task": "Do the task.",
+            "api_key": "test-key",
+            "backend": "openai_agents",
+            "workflow": "sequential",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["workflow"] == "sequential"
 
 
 def test_protocol_routes_require_configured_bearer_token(
