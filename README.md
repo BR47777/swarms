@@ -117,6 +117,79 @@ SWARMS_TELEMETRY_ON
 ```
 
 
+### BazAI Agent UI and Protocol Gateway
+
+The isolated `bazai_agent/` application provides a task-entry UI, JSON API,
+and optional inbound/outbound A2A and legacy BeeAI ACP interoperability. It
+does not modify the Swarms framework. The OpenAI Agents SDK backend is the
+default; the original single Swarms Agent remains selectable in the UI.
+
+From the repository root, install the framework and app dependencies, then
+create the app's local environment file:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .
+pip install -r bazai_agent/requirements.txt
+cp bazai_agent/.env.example bazai_agent/.env
+```
+
+Set `OPENAI_API_KEY` in `bazai_agent/.env` or enter it for a single UI run.
+Never commit the `.env` file. The required model is `gpt-5.4`. To use the
+OpenAI Agents SDK, a task is run by a Director agent with up to six model turns;
+configured A2A and ACP peers are exposed to it as tools. To use the standalone
+Swarms backend, select it in the UI or set `BAZAI_DEFAULT_BACKEND=swarms` for
+protocol requests.
+
+Start the app from the repository root:
+
+```bash
+python -m uvicorn bazai_agent.app:app --host 0.0.0.0 --port 8000
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The UI posts the task,
+key, and backend to `POST /api/run`. The server validates the key with OpenAI,
+returns a run ID, executes the selected backend in the background, and serves
+the result from `GET /api/runs/{run_id}`. The API key is used for this run,
+kept in memory only, and cleared from the UI after submission. Token usage is
+displayed when reported; neither backend currently reports billing cost.
+Key validation calls OpenAI's model-list endpoint first, so restricted keys
+must have permission to list models as well as invoke the selected model.
+Failed runs include the exception class in execution details to aid diagnosis;
+exception messages, which could contain sensitive data, are not returned.
+
+Optional environment variables in `bazai_agent/.env`:
+
+| Variable | Purpose |
+|---|---|
+| `BAZAI_DEFAULT_BACKEND` | Backend for inbound protocol calls: `openai_agents` (default) or `swarms`. |
+| `BAZAI_PROTOCOL_API_KEY` | Set a strong bearer token to enable inbound A2A and ACP task execution. If unset, those execution routes are disabled. |
+| `BAZAI_PUBLIC_URL` | Public base URL included in the A2A agent card. |
+| `BAZAI_A2A_AGENT_URL` | Base URL for one outbound A2A agent. |
+| `BAZAI_A2A_AGENT_API_KEY` | Optional bearer token for the outbound A2A agent. |
+| `BAZAI_ACP_AGENT_URL` | Base URL for one outbound legacy ACP agent. |
+| `BAZAI_ACP_AGENT_NAME` | Agent name on the outbound ACP server. Both ACP URL and name are required to enable the tool. |
+| `BAZAI_ACP_AGENT_API_KEY` | Optional bearer token for the outbound ACP agent. |
+
+Inbound A2A endpoints are `GET /.well-known/agent-card.json` and authenticated
+`POST /a2a` (JSON-RPC `SendMessage`, synchronous text only). Legacy ACP
+discovery and execution are `GET /agents` and authenticated `POST /runs`.
+Configured outbound A2A and ACP agents are available as tools to the OpenAI
+Agents SDK backend; endpoint URLs are server configuration, not user input.
+ACP is retained as a legacy compatibility protocol: BeeAI ACP has moved under
+the A2A ecosystem and its original SDK/server project is archived. This
+application implements only the synchronous text-run subset, not streaming,
+sessions, or multi-stage ACP run management.
+
+For browser access from containers or remote workspaces, forward port 8000 to
+your local machine and open the forwarded URL. Binding to `0.0.0.0` makes the
+development server reachable from the container network; before public
+deployment, use TLS, a production ASGI server, network restrictions, and
+appropriate request/rate limits. Do not expose a server with a weak
+`BAZAI_PROTOCOL_API_KEY`.
+
+
 ### Your First Agent
 
 An **Agent** is the fundamental building block of a swarm: an autonomous entity powered by an LLM + Tools + Memory. [Learn more Here](https://docs.swarms.world/api/agent)
