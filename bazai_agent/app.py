@@ -20,7 +20,8 @@ from fastapi import (
     Header,
     HTTPException,
 )
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from bazai_agent.control_plane import (
@@ -58,6 +59,13 @@ RUNS_LOCK = Lock()
 app = FastAPI(title="BazAI Agent", version="1.0.0")
 app.include_router(protocols_router)
 control_plane = ControlPlane()
+UI_DIST_DIR = Path(__file__).with_name("ui") / "dist"
+if UI_DIST_DIR.is_dir():
+    app.mount(
+        "/ui-assets",
+        StaticFiles(directory=UI_DIST_DIR),
+        name="ui-assets",
+    )
 
 
 def require_control_identity(
@@ -450,8 +458,8 @@ def _json_error(
     )
 
 
-@app.get("/", response_class=HTMLResponse)
-def home() -> str:
+@app.get("/", response_class=HTMLResponse, response_model=None)
+def home() -> str | FileResponse:
     """Return the task-entry page.
 
     Args:
@@ -460,7 +468,136 @@ def home() -> str:
     Returns:
         The HTML interface for the agent.
     """
+    built_ui = UI_DIST_DIR / "index.html"
+    if built_ui.is_file():
+        return FileResponse(built_ui)
     return HTML_PAGE
+
+
+@app.get("/v1/ui/surface")
+def get_ui_surface() -> list[dict[str, Any]]:
+    """Return the A2UI definition for the governed agent workspace."""
+    catalog_id = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"
+
+    def binding(path: str) -> dict[str, str]:
+        return {"path": path}
+
+    components = [
+        {
+            "id": "root",
+            "component": "Column",
+            "children": [
+                "heading",
+                "description",
+                "task",
+                "model_role",
+                "decision_question",
+                "decision_input",
+                "submit",
+                "status",
+            ],
+        },
+        {
+            "id": "heading",
+            "component": "Text",
+            "text": "Start a governed run",
+        },
+        {
+            "id": "description",
+            "component": "Text",
+            "text": (
+                "Describe the task. BazAI classifies context, selects "
+                "an approved route, and verifies the outcome."
+            ),
+        },
+        {
+            "id": "task",
+            "component": "TextField",
+            "label": "What should the agent do?",
+            "variant": "longText",
+            "value": binding("/task"),
+        },
+        {
+            "id": "model_role",
+            "component": "TextField",
+            "label": "Model profile",
+            "variant": "shortText",
+            "value": binding("/model_role"),
+        },
+        {
+            "id": "decision_question",
+            "component": "TextField",
+            "label": "Optional decision check",
+            "variant": "shortText",
+            "value": binding("/decision_question"),
+        },
+        {
+            "id": "decision_input",
+            "component": "TextField",
+            "label": "Decision evidence (optional)",
+            "variant": "longText",
+            "value": binding("/decision_input"),
+        },
+        {
+            "id": "submit",
+            "component": "Button",
+            "child": "submit_label",
+            "variant": "primary",
+            "action": {
+                "event": {
+                    "name": "run_agent_task",
+                    "context": {
+                        "task": binding("/task"),
+                        "model_role": binding("/model_role"),
+                        "decision_question": binding(
+                            "/decision_question"
+                        ),
+                        "decision_input": binding("/decision_input"),
+                    },
+                }
+            },
+        },
+        {
+            "id": "submit_label",
+            "component": "Text",
+            "text": "Run agent",
+        },
+        {
+            "id": "status",
+            "component": "Text",
+            "text": binding("/status"),
+        },
+    ]
+    return [
+        {
+            "version": "v0.9",
+            "createSurface": {
+                "surfaceId": "agent-workspace",
+                "catalogId": catalog_id,
+            },
+        },
+        {
+            "version": "v0.9",
+            "updateComponents": {
+                "surfaceId": "agent-workspace",
+                "components": components,
+            },
+        },
+        {
+            "version": "v0.9",
+            "updateDataModel": {
+                "surfaceId": "agent-workspace",
+                "path": "/",
+                "value": {
+                    "task": "",
+                    "model_role": "fast",
+                    "decision_question": "",
+                    "decision_input": "",
+                    "status": "Ready",
+                },
+            },
+        },
+    ]
 
 
 @app.get("/v1/health")
@@ -713,12 +850,133 @@ def register_agent(
     )
 
 
+def _validate_provider_key(
+    provider: str,
+    api_key: str,
+    base_url: str | None = None,
+) -> dict[str, Any]:
+    """Validate an OpenAI-compatible provider key without exposing it."""
+    from openai import (
+        APIConnectionError,
+        APIError,
+        AuthenticationError,
+        OpenAI,
+        OpenAIError,
+    )
+
+    client_options: dict[str, Any] = {
+        "api_key": api_key,
+        "timeout": 15.0,
+    }
+    if base_url:
+        client_options["base_url"] = base_url
+
+    client = None
+    try:
+        client = OpenAI(**client_options)
+        client.models.list()
+    except AuthenticationError:
+        return {
+            "valid": False,
+            "message": "The provider rejected this API key.",
+        }
+    except APIConnectionError as error:
+        logger.warning(
+            "%s credential validation connection failed: %s",
+            provider,
+            type(error).__name__,
+        )
+        return {
+            "valid": False,
+            "message": "Could not connect to the provider.",
+        }
+    except APIError as error:
+        logger.warning(
+            "%s credential validation failed with status %s.",
+            provider,
+            getattr(error, "status_code", "unknown"),
+        )
+        return {
+            "valid": False,
+            "message": "The provider could not validate this key.",
+        }
+    except OpenAIError as error:
+        logger.warning(
+            "%s credential validation failed: %s",
+            provider,
+            type(error).__name__,
+        )
+        return {
+            "valid": False,
+            "message": "The provider could not validate this key.",
+        }
+    finally:
+        if client is not None:
+            client.close()
+
+    return {
+        "valid": True,
+        "message": "Credentials accepted.",
+    }
+
+
+@app.post("/v1/providers/validate")
+def validate_provider_keys(
+    _identity: tuple[str, str] = Depends(require_control_identity),
+    openai_api_key: str | None = Header(
+        default=None,
+        alias="X-OpenAI-Api-Key",
+    ),
+    nebius_api_key: str | None = Header(
+        default=None,
+        alias="X-Nebius-Api-Key",
+    ),
+) -> dict[str, dict[str, Any]]:
+    """Validate supplied or server-configured provider credentials."""
+    openai_key = (
+        openai_api_key or os.getenv("OPENAI_API_KEY", "")
+    ).strip()
+    nebius_key = (
+        nebius_api_key or os.getenv("NEBIUS_API_KEY", "")
+    ).strip()
+    nebius_base_url = os.getenv(
+        "NEBIUS_BASE_URL",
+        "https://api.tokenfactory.us-north1.nebius.com/v1/",
+    ).strip()
+
+    return {
+        "openai": (
+            _validate_provider_key("OpenAI", openai_key)
+            if openai_key
+            else {
+                "valid": False,
+                "message": "Enter an OpenAI API key.",
+            }
+        ),
+        "nebius": (
+            _validate_provider_key(
+                "Nebius",
+                nebius_key,
+                nebius_base_url,
+            )
+            if nebius_key
+            else {
+                "valid": False,
+                "message": "Enter a Nebius API key.",
+            }
+        ),
+    }
+
+
 def _configured_decision_evaluator(
+    nebius_api_key: str | None = None,
 ) -> FallbackDecisionEvaluator:
     """Build Nebius-first decision fallback chain."""
     evaluators = []
-    if os.getenv("NEBIUS_API_KEY", "").strip():
-        evaluators.append(NebiusDecisionEvaluator())
+    if nebius_api_key or os.getenv("NEBIUS_API_KEY", "").strip():
+        evaluators.append(
+            NebiusDecisionEvaluator(api_key=nebius_api_key)
+        )
     if os.getenv("GEMINI_API_KEY", "").strip():
         evaluators.append(GeminiDecisionEvaluator())
     return FallbackDecisionEvaluator(evaluators)
@@ -727,11 +985,12 @@ def _configured_decision_evaluator(
 def _call_nebius_model(
     model_name: str,
     messages: list[dict[str, str]],
+    api_key: str | None = None,
 ) -> tuple[str, dict[str, int], float]:
     """Call Nebius for approved public routes."""
-    from openai import OpenAI
-
-    api_key = os.getenv("NEBIUS_API_KEY", "").strip()
+    provider_key = (
+        api_key or os.getenv("NEBIUS_API_KEY", "")
+    ).strip()
     base_url = os.getenv(
         "NEBIUS_BASE_URL",
         "https://api.tokenfactory.us-north1.nebius.com/v1/",
@@ -740,17 +999,36 @@ def _call_nebius_model(
         "NEBIUS_MODEL",
         "zai-org/GLM-5.4",
     ).strip()
-    if not api_key:
+    if not provider_key:
         raise RuntimeError("Nebius is not configured.")
 
-    client = OpenAI(
-        base_url=base_url,
-        api_key=api_key,
-        timeout=60.0,
+    return _call_openai_compatible_model(
+        provider_key,
+        nebius_model,
+        messages,
+        base_url,
     )
+
+
+def _call_openai_compatible_model(
+    api_key: str,
+    model: str,
+    messages: list[dict[str, str]],
+    base_url: str | None = None,
+) -> tuple[str, dict[str, int], float]:
+    """Call a chat-completions provider and normalize usage."""
+    from openai import OpenAI
+
+    client_options: dict[str, Any] = {
+        "api_key": api_key,
+        "timeout": 60.0,
+    }
+    if base_url:
+        client_options["base_url"] = base_url
+    client = OpenAI(**client_options)
     try:
         response = client.chat.completions.create(
-            model=nebius_model,
+            model=model,
             messages=messages,
         )
     finally:
@@ -788,9 +1066,43 @@ def _call_nebius_model(
     return content, usage, 0.0
 
 
+def _call_openai_model(
+    model_name: str,
+    messages: list[dict[str, str]],
+    api_key: str | None = None,
+) -> tuple[str, dict[str, int], float]:
+    """Call OpenAI for approved public routes."""
+    provider_key = (
+        api_key or os.getenv("OPENAI_API_KEY", "")
+    ).strip()
+    if not provider_key:
+        raise RuntimeError("OpenAI is not configured.")
+
+    model_setting = (
+        "BAZAI_OPENAI_REASONING_MODEL"
+        if model_name == "approved-reasoning-chat"
+        else "BAZAI_OPENAI_FAST_MODEL"
+    )
+    default_model = (
+        "gpt-4.1"
+        if model_name == "approved-reasoning-chat"
+        else "gpt-4.1-mini"
+    )
+    model = os.getenv(model_setting, default_model).strip()
+    return _call_openai_compatible_model(
+        provider_key,
+        model,
+        messages,
+    )
+
+
 def _call_approved_gateway_model(
     model_name: str,
     messages: list[dict[str, str]],
+    *,
+    provider: Literal["openai", "nebius"] | None = None,
+    openai_api_key: str | None = None,
+    nebius_api_key: str | None = None,
 ) -> tuple[str, dict[str, int], float]:
     """Call the configured OpenAI-compatible approved model gateway."""
     gateway_url = os.getenv(
@@ -867,6 +1179,36 @@ def _call_approved_gateway_model(
         "approved-fast-chat",
         "approved-reasoning-chat",
     }
+    if model_name in public_models and provider == "openai":
+        try:
+            return _call_openai_model(
+                model_name,
+                messages,
+                openai_api_key,
+            )
+        except Exception as error:
+            fallback_key = (
+                nebius_api_key
+                or os.getenv("NEBIUS_API_KEY", "")
+            ).strip()
+            if not fallback_key:
+                raise
+            logger.warning(
+                "OpenAI failed; using Nebius public-route fallback: %s",
+                type(error).__name__,
+            )
+            return _call_nebius_model(
+                model_name,
+                messages,
+                fallback_key,
+            )
+    if model_name in public_models and provider == "nebius":
+        return _call_nebius_model(
+            model_name,
+            messages,
+            nebius_api_key,
+        )
+
     if model_name in public_models:
         try:
             return _call_nebius_model(
@@ -888,6 +1230,18 @@ def _call_approved_gateway_model(
 def run_langgraph_workflow(
     request: LangGraphRunRequest,
     identity: tuple[str, str] = Depends(require_control_identity),
+    provider: Literal["openai", "nebius"] | None = Header(
+        default=None,
+        alias="X-Model-Provider",
+    ),
+    openai_api_key: str | None = Header(
+        default=None,
+        alias="X-OpenAI-Api-Key",
+    ),
+    nebius_api_key: str | None = Header(
+        default=None,
+        alias="X-Nebius-Api-Key",
+    ),
 ) -> dict[str, Any]:
     """Run the first governed LangGraph enterprise task."""
     tenant_id, agent_id = identity
@@ -899,10 +1253,24 @@ def run_langgraph_workflow(
     gateway_configured = bool(
         os.getenv("BAZAI_LLM_GATEWAY_URL", "").strip()
     )
-    nebius_configured = bool(
-        os.getenv("NEBIUS_API_KEY", "").strip()
-    )
-    if not gateway_configured and not nebius_configured:
+    selected_key = ""
+    if provider == "openai":
+        selected_key = (
+            openai_api_key or os.getenv("OPENAI_API_KEY", "")
+        ).strip()
+    elif provider == "nebius":
+        selected_key = (
+            nebius_api_key or os.getenv("NEBIUS_API_KEY", "")
+        ).strip()
+    elif not gateway_configured:
+        selected_key = os.getenv("NEBIUS_API_KEY", "").strip()
+
+    if provider and not selected_key:
+        raise HTTPException(
+            status_code=503,
+            detail=f"No validated {provider} API key was supplied.",
+        )
+    if not gateway_configured and not selected_key:
         raise HTTPException(
             status_code=503,
             detail=(
@@ -928,9 +1296,15 @@ def run_langgraph_workflow(
         )
         slice = LangGraphVerticalSlice(
             control_plane,
-            _call_approved_gateway_model,
+            lambda model_name, messages: _call_approved_gateway_model(
+                model_name,
+                messages,
+                provider=provider,
+                openai_api_key=openai_api_key,
+                nebius_api_key=nebius_api_key,
+            ),
             portable_context,
-            _configured_decision_evaluator(),
+            _configured_decision_evaluator(nebius_api_key),
         )
         report = slice.run(
             tenant_id,

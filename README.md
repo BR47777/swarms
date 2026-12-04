@@ -181,7 +181,22 @@ cp bazai_agent/.env.example bazai_agent/.env
 python -m uvicorn bazai_agent.app:app --host 0.0.0.0 --port 8000
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) for the existing task UI.
+Build and serve the Google A2UI workspace:
+
+```bash
+cd bazai_agent/ui
+npm ci
+npm run build
+cd ../..
+python -m uvicorn bazai_agent.app:app --host 0.0.0.0 --port 8000
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) for the governed
+agent workspace. It displays the execution route, decision signal,
+verification checks, approval status, usage, latency, and cost for each run.
+For frontend development, keep the API running on port 8000 and start
+`npm run dev` from `bazai_agent/ui`; Vite proxies API requests to FastAPI.
+If the frontend has not been built, the server retains the legacy task page.
 Open `/docs` for the versioned FastAPI OpenAPI specification.
 
 #### Core Control-Plane APIs
@@ -193,11 +208,13 @@ Open `/docs` for the versioned FastAPI OpenAPI specification.
 | `POST /v1/models/route` | Select an approved provider route |
 | `POST /v1/models/generate` | Invoke the replaceable LLM gateway |
 | `POST /v1/decisions/evaluate` | Run a narrow calibrated yes/no decision |
+| `POST /v1/providers/validate` | Validate UI-supplied OpenAI and Nebius keys |
 | `POST /v1/workflows/langgraph/run` | Run the governed LangGraph vertical slice |
 | `POST /v1/agents/register` | Register an agent and tool allowlist |
 | `POST /v1/approvals/request` | Create a human approval request |
 | `GET /v1/approvals/{approval_id}` | Retrieve approval status |
 | `GET /v1/usage/{request_id}` | Retrieve correlated usage evidence |
+| `GET /v1/ui/surface` | Return the Google A2UI agent-workspace definition |
 | `GET /v1/health` | Check control-plane health |
 
 Control-plane calls require:
@@ -209,7 +226,14 @@ Authorization: Bearer <BAZAI_CONTROL_API_KEY>
 ```
 
 The control API key is enforced when `BAZAI_CONTROL_API_KEY` is configured.
-Keep provider credentials and API keys in server environment variables.
+The Connection page accepts OpenAI and Nebius keys, validates them through
+their model-list endpoints, and keeps them in browser memory only. For each
+run, the selected key is sent to the control plane in a request header; with
+OpenAI selected, a validated Nebius key may be used for T0 fallback. Deploy
+the UI and API over HTTPS. Server environment variables remain supported.
+The UI requires successful validation for the selected provider before it
+enables an agent run. T1-T3 requests continue to use an approved enterprise
+or private gateway rather than these direct public-provider keys.
 
 Optional configuration:
 
@@ -220,6 +244,8 @@ Optional configuration:
 | `BAZAI_LLM_GATEWAY_API_KEY` | Credential for that gateway |
 | `BAZAI_FAST_MODEL` | Fast public-model identifier |
 | `BAZAI_REASONING_MODEL` | Reasoning public-model identifier |
+| `BAZAI_OPENAI_FAST_MODEL` | OpenAI fast model, default `gpt-4.1-mini` |
+| `BAZAI_OPENAI_REASONING_MODEL` | OpenAI reasoning model, default `gpt-4.1` |
 | `BAZAI_GRAPHRAG_MCP_URL` | Agentic GraphRAG MCP server |
 | `BAZAI_GRAPHRAG_API_KEY` | Optional GraphRAG MCP bearer credential |
 | `GEMINI_API_KEY` | Gemini Decision 1 fallback credential |

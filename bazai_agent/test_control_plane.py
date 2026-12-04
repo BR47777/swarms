@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from bazai_agent import app as app_module
@@ -22,6 +23,192 @@ def test_control_identity_requires_tenant_and_agent() -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_provider_validation_never_returns_submitted_keys(
+    monkeypatch,
+) -> None:
+    """Validate both provider keys without including them in the response."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("NEBIUS_API_KEY", raising=False)
+    checked: list[tuple[str, str, str | None]] = []
+
+    def validate(provider, api_key, base_url=None):
+        checked.append((provider, api_key, base_url))
+        return {"valid": True, "message": "Credentials accepted."}
+
+    monkeypatch.setattr(
+        app_module,
+        "_validate_provider_key",
+        validate,
+    )
+    response = client.post(
+        "/v1/providers/validate",
+        headers={
+            **HEADERS,
+            "X-OpenAI-Api-Key": "openai-test-secret",
+            "X-Nebius-Api-Key": "nebius-test-secret",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["openai"]["valid"] is True
+    assert response.json()["nebius"]["valid"] is True
+    assert {entry[0] for entry in checked} == {"OpenAI", "Nebius"}
+    assert "openai-test-secret" not in response.text
+    assert "nebius-test-secret" not in response.text
+
+
+def test_langgraph_run_uses_validated_openai_key(
+    monkeypatch,
+) -> None:
+    """Run a public task through LangGraph with the selected provider key."""
+    monkeypatch.delenv("BAZAI_CONTROL_API_KEY", raising=False)
+    monkeypatch.delenv("BAZAI_LLM_GATEWAY_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("NEBIUS_API_KEY", raising=False)
+    registration = client.post(
+        "/v1/agents/register",
+        headers=HEADERS,
+        json={
+            "agent_id": "agent-a",
+            "role": "analyst",
+            "allowed_tools": ["read_enterprise_policy"],
+        },
+    )
+    assert registration.status_code == 200
+    calls = []
+
+    def call_openai(
+        model_name,
+        messages,
+        *,
+        provider,
+        openai_api_key,
+        nebius_api_key,
+    ):
+        calls.append(
+            (model_name, provider, openai_api_key, nebius_api_key)
+        )
+        return "Public policy summary.", {"total_tokens": 12}, 0.01
+
+    monkeypatch.setattr(
+        app_module,
+        "_call_approved_gateway_model",
+        call_openai,
+    )
+    response = client.post(
+        "/v1/workflows/langgraph/run",
+        headers={
+            **HEADERS,
+            "X-Model-Provider": "openai",
+            "X-OpenAI-Api-Key": "openai-test-secret",
+        },
+        json={
+            "task": "Summarize public documentation.",
+            "model_role": "fast",
+        },
+    )
+
+    assert response.status_code == 200
+    assert calls == [
+        (
+            "approved-fast-chat",
+            "openai",
+            "openai-test-secret",
+            None,
+        )
+    ]
+    assert response.json()["report"]["output"] == (
+        "Public policy summary."
+    )
+    assert response.json()["report"]["verification"]["verified"]
+    assert "openai-test-secret" not in response.text
+
+
+def test_public_provider_key_is_not_used_for_internal_route(
+    monkeypatch,
+) -> None:
+    """Do not send internal-tier tasks to a direct public provider."""
+    monkeypatch.delenv("BAZAI_LLM_GATEWAY_URL", raising=False)
+
+    def fail_if_called(*args, **kwargs):
+        raise AssertionError("OpenAI must not receive internal data.")
+
+    monkeypatch.setattr(
+        app_module,
+        "_call_openai_model",
+        fail_if_called,
+    )
+    with pytest.raises(RuntimeError, match="No approved model provider"):
+        app_module._call_approved_gateway_model(
+            "approved-internal-chat",
+            [{"role": "user", "content": "Internal data"}],
+            provider="openai",
+            openai_api_key="openai-test-secret",
+        )
+
+
+def test_openai_public_failure_uses_nebius_fallback(
+    monkeypatch,
+) -> None:
+    """Fall back to the supplied Nebius key after an OpenAI failure."""
+    def fail_openai(*args, **kwargs):
+        raise RuntimeError("openai unavailable")
+
+    monkeypatch.setattr(
+        app_module,
+        "_call_openai_model",
+        fail_openai,
+    )
+    fallback_calls = []
+
+    def call_nebius(model_name, messages, api_key=None):
+        fallback_calls.append((model_name, api_key))
+        return "Nebius result.", {"total_tokens": 8}, 0.0
+
+    monkeypatch.setattr(
+        app_module,
+        "_call_nebius_model",
+        call_nebius,
+    )
+
+    result = app_module._call_approved_gateway_model(
+        "approved-fast-chat",
+        [{"role": "user", "content": "Public task"}],
+        provider="openai",
+        openai_api_key="openai-test-secret",
+        nebius_api_key="nebius-test-secret",
+    )
+
+    assert result[0] == "Nebius result."
+    assert fallback_calls == [
+        ("approved-fast-chat", "nebius-test-secret")
+    ]
+
+
+def test_ui_surface_returns_a2ui_agent_form() -> None:
+    """Expose the versioned A2UI surface and governed task inputs."""
+    response = client.get("/v1/ui/surface")
+
+    assert response.status_code == 200
+    message = response.json()[0]
+    surface = message["createSurface"]
+    assert message["version"] == "v0.9"
+    assert surface["surfaceId"] == "agent-workspace"
+    assert surface["catalogId"].endswith(
+        "/specification/v0_9/catalogs/basic/catalog.json"
+    )
+    components = response.json()[1]["updateComponents"]["components"]
+    component_ids = {component["id"] for component in components}
+    assert {
+        "task",
+        "model_role",
+        "decision_question",
+        "decision_input",
+        "submit",
+        "status",
+    }.issubset(component_ids)
 
 
 def test_classification_defaults_unknown_to_restricted() -> None:

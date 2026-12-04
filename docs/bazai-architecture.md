@@ -19,7 +19,7 @@ execution engines.
 
 ```mermaid
 flowchart LR
-    UI[Task UI or API Client] --> GW[BazAI Agent Gateway]
+    UI[Google A2UI Workspace or API Client] --> GW[BazAI Agent Gateway]
     GW --> CP[Context and Governance Gateway]
     CP --> IAM[Tenant and Agent Identity]
     CP --> PC[Policy and Classification]
@@ -93,6 +93,34 @@ flowchart TD
 The verification node checks route approval, tool authorization, output
 presence, approval state, secret disclosure patterns, and optional decision
 output shape.
+
+## Agent workspace
+
+The browser workspace is a React renderer for Google A2UI. FastAPI serves the
+compiled frontend and exposes `/v1/ui/surface`, a versioned A2UI component
+surface for the task, model profile, and optional decision inputs. The UI
+registers the tenant-scoped agent before each run, then renders the LangGraph
+report as execution evidence.
+
+The Connection page validates OpenAI and Nebius API keys through provider
+model-list endpoints. Keys entered in the UI remain in page memory, are never
+written to local storage, and are sent in request headers only when validating
+or running a task. The UI requires successful validation for the selected
+provider before enabling agent runs. OpenAI is the default public T0 provider;
+a supplied Nebius key can provide T0 fallback. T1-T3 tasks never use these
+direct public keys and still require an approved enterprise/private gateway.
+Use HTTPS whenever credentials are entered in the browser.
+
+Build the frontend before starting FastAPI:
+
+```bash
+cd bazai_agent/ui
+npm ci
+npm run build
+```
+
+For frontend development, run the API on port 8000 and launch `npm run dev`
+from the UI directory; the Vite server proxies control-plane requests.
 
 ## Portable context and Agentic GraphRAG
 

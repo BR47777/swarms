@@ -10,17 +10,21 @@ client = TestClient(app_module.app)
 
 
 def test_home_page_contains_task_form() -> None:
-    """Serve the browser task-entry interface with both backends."""
+    """Serve the A2UI bundle when built and the legacy fallback otherwise."""
     response = client.get("/")
 
     assert response.status_code == 200
-    assert "Explain how to design a secure 1 PB" in response.text
-    assert 'type="password"' in response.text
-    assert "OpenAI Agents SDK" in response.text
-    assert "Swarms Agent" in response.text
-    assert "SequentialWorkflow" in response.text
-    assert "SocialAlgorithms" in response.text
-    assert "/api/run" in response.text
+    if (app_module.UI_DIST_DIR / "index.html").is_file():
+        assert "BazAI | Agent Control Plane" in response.text
+        assert "/ui-assets/assets/" in response.text
+    else:
+        assert "Explain how to design a secure 1 PB" in response.text
+        assert 'type="password"' in response.text
+        assert "OpenAI Agents SDK" in response.text
+        assert "Swarms Agent" in response.text
+        assert "SequentialWorkflow" in response.text
+        assert "SocialAlgorithms" in response.text
+        assert "/api/run" in response.text
 
 
 def test_blank_task_is_rejected() -> None:
