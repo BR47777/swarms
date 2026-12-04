@@ -21,6 +21,7 @@ execution engines.
 flowchart LR
     UI[Google A2UI Workspace or API Client] --> GW[BazAI Agent Gateway]
     GW --> CP[Context and Governance Gateway]
+    GW --> IM[Integration Manager]
     CP --> IAM[Tenant and Agent Identity]
     CP --> PC[Policy and Classification]
     CP --> CT[Context Assembly]
@@ -35,11 +36,22 @@ flowchart LR
     GW --> LGF[LangGraph Adapter]
     GW --> SW[Swarms Adapter]
     GW --> OA[OpenAI Agents SDK Adapter]
+    IM --> IR[Integration Registry]
+    IR --> ADK[Google ADK 2.16]
+    ADK --> NEBIUS[Nebius native BaseLlm]
+    IR --> WAKU[Waku MCP]
+    IR --> GO[GoModel Gateway]
+    IR --> REDIS[Redis]
+    IR --> MILVUS[Milvus]
+    IR --> AUTO[Agent Autoloop]
 ```
 
 The gateway owns policy decisions. Execution adapters should contain framework
 logic only. They must not infer authorization or call unapproved providers
-directly.
+directly. Connector scenarios use a separate Integration Manager and registry.
+The API checks the tenant, agent, and `integration:<name>:execute` permission
+before invoking an adapter. Scenario permissions do not replace the T0-T3
+provider-routing policy used by governed workflow runs.
 
 ## Processing pipeline
 
@@ -56,6 +68,45 @@ directly.
 11. Verify output and workflow evidence.
 12. Pause for approval when risk is high.
 13. Produce a correlated audit report.
+
+### Integration scenario path
+
+The module workspace uses `POST /v1/integrations/scenarios/run`. The API
+validates identity and connector permission, builds a request-scoped
+credential context from the connector's headers, dispatches through the
+Integration Manager, and records timing and adapter metrics. Credential
+values are excluded from the integration audit record and are not written to
+browser storage. Health results describe server-side configuration; a
+per-request UI credential does not change the global adapter health status.
+
+| Adapter | Scenario | Connector behavior |
+|---|---|---|
+| Google ADK 2.16 | `google-adk` | Nebius-backed ADK agent, function tools, retry configuration, and token usage |
+| Waku Memory | `waku-memory` | Discover MCP tools and invoke a search or store operation |
+| GoModel | `gomodel` | Send chat-completion requests to a configured gateway |
+| Redis | `redis` | Get, set, or delete tenant/agent-namespaced keys |
+| Milvus | `milvus` | Search or insert vectors with tenant and agent metadata |
+| Agent Autoloop | `agent-autoloop` | Emit events, send a tell message, or run a named rule |
+
+`GET /v1/integrations` returns registered adapters and health status;
+`GET /v1/integrations/audit` returns recent sanitized execution records.
+The scenario endpoint accepts per-request credentials such as
+`X-Nebius-Api-Key`, `X-Waku-Api-Key`, `X-GoModel-Api-Key`, `X-Redis-Url`,
+`X-Milvus-Token`, and `X-Agent-Autoloop-Api-Key`. The endpoint also accepts
+`X-Waku-Url`, `X-GoModel-Url`, `X-Milvus-Uri`, and
+`X-Agent-Autoloop-Url`. Server environment variables remain available for
+deployments that configure credentials server-side. Milvus vectors must
+match the configured collection schema.
+
+### Google ADK and Nebius
+
+ADK requests are translated by a custom `BaseLlm` implementation to Nebius's
+OpenAI-compatible chat-completions API. The adapter converts text, ADK
+function declarations, tool calls, and usage metadata. It supports text and
+function tools; non-text image/file inputs are rejected explicitly. It does
+not use LiteLLM or Gemini's model API. The runner creates a new in-memory
+session for each scenario and uses an ADK-valid Python identifier for the
+agent name. Retry behavior is configured through ADK's retry policy.
 
 ## Data classification
 
@@ -100,16 +151,20 @@ The browser workspace is a React renderer for Google A2UI. FastAPI serves the
 compiled frontend and exposes `/v1/ui/surface`, a versioned A2UI component
 surface for the task, model profile, and optional decision inputs. The UI
 registers the tenant-scoped agent before each run, then renders the LangGraph
-report as execution evidence.
+report as execution evidence. Its Integration Connectors area provides
+separate walkthrough tabs for ADK, Waku, GoModel, Redis, Milvus, and Agent
+Autoloop.
 
-The Connection page validates OpenAI and Nebius API keys through provider
-model-list endpoints. Keys entered in the UI remain in page memory, are never
-written to local storage, and are sent in request headers only when validating
-or running a task. The UI requires successful validation for the selected
-provider before enabling agent runs. OpenAI is the default public T0 provider;
-a supplied Nebius key can provide T0 fallback. T1-T3 tasks never use these
-direct public keys and still require an approved enterprise/private gateway.
-Use HTTPS whenever credentials are entered in the browser.
+The Model Providers page validates OpenAI and Nebius keys through provider
+model-list endpoints. Integration connectors have independent credential
+fields; in particular, the ADK key is separate from the model-provider Nebius
+key. All UI credentials remain in page memory, are never written to local
+storage, and are sent only in the relevant request headers. Provider
+validation for ordinary model runs is separate from connector execution.
+OpenAI is the default public T0 provider; a supplied Nebius key can provide
+T0 fallback. T1-T3 tasks never use these direct public keys and still require
+an approved enterprise/private gateway. Use HTTPS whenever credentials are
+entered in the browser.
 
 Build the frontend before starting FastAPI:
 

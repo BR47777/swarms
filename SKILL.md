@@ -636,6 +636,42 @@ agent = Agent(
 
 ---
 
+# Part 8 — Agent Paradise (BazAI)
+
+The repository's `bazai_agent/` directory contains the separate Agent
+Paradise FastAPI and React application. It composes Swarms with LangGraph,
+OpenAI Agents, Google ADK, and external connectors; it is not part of the
+installed Swarms package API.
+
+## Integration development rules
+
+- Implement adapters and scenario routing in `bazai_agent/integrations.py`;
+  register adapters and connector headers in `bazai_agent/app.py`.
+- Check tenant identity and `integration:<name>:execute` permission before
+  running a connector.
+- Keep each connector's credentials independent and request-scoped. The UI
+  must not persist keys in local storage or add them to audit/results.
+- Google ADK 2.16 uses `NebiusADKLlm`, a native ADK `BaseLlm` adapter to
+  Nebius's OpenAI-compatible API. Do not add LiteLLM or require a Gemini key
+  for ADK. The separate Gemini decision fallback is unrelated.
+- ADK agent names must be valid Python identifiers, and its in-memory session
+  must be created before calling the runner.
+- Stub network/model calls in tests. From the repository root, run
+  `PYTHONPATH=. python -m pytest -q bazai_agent` and
+  `ruff check bazai_agent`; build the UI with `npm run build` from
+  `bazai_agent/ui`.
+
+## Architecture and changelog
+
+- [BazAI architecture](docs/bazai-architecture.md) describes the control
+  plane, integration registry, adapters, and credential boundaries.
+- [How BazAI works](docs/bazai-explanation.md) explains the integration
+  workspace and execution paths.
+- [BazAI changelog](bazai_agent/CHANGELOG.md) records shipped feature and
+  reliability changes.
+
+---
+
 ## Reference
 
 - Docs: [docs.swarms.world](https://docs.swarms.world) · [Agent API](https://docs.swarms.world/api/agent)

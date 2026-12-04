@@ -127,6 +127,8 @@ tools are allowed, and whether a result is verified.
 | Capability | Implementation |
 |---|---|
 | Agent execution | LangGraph vertical slice, Swarms workflows, OpenAI Agents SDK |
+| Runtime integrations | Google ADK 2.16 through a native Nebius model adapter |
+| External connectors | Waku MCP, GoModel gateway, Redis, Milvus, Agent Autoloop |
 | Identity and tenant scope | Required `X-Tenant-ID` and `X-Agent-ID` headers |
 | Context assembly | Deduplication, provenance, classification, and token budgets |
 | Policy routing | Deterministic T0-T3 data tiers and approved provider routes |
@@ -136,6 +138,23 @@ tools are allowed, and whether a result is verified.
 | Agent approvals | Pending approval records and risk-based execution gates |
 | Verification | Deterministic route, tool, output, approval, secret, and decision checks |
 | Interoperability | A2A agent discovery/execution and synchronous legacy ACP |
+
+The Agent Paradise integration workspace is a separate, module-based area of
+the BazAI UI. Each connector has its own credential fields. Credentials are
+held in browser memory, sent only with that connector's request, and are not
+stored in local storage.
+
+Google ADK 2.16 uses the Nebius key entered specifically for the ADK connector.
+Its native ADK `BaseLlm` adapter calls Nebius's OpenAI-compatible chat API and
+supports text and function tools, ADK retry settings, session creation, and
+usage metrics. It does not use LiteLLM or require a Gemini key. The separate
+Gemini Decision 1 fallback remains optional for calibrated decision
+intelligence.
+
+The other modules connect Waku via MCP, send chat requests to GoModel, access
+tenant/agent-namespaced Redis state, search or insert scoped Milvus vectors,
+and emit events or trigger rules in Agent Autoloop. A connector run requires
+the registered agent's `integration:<name>:execute` permission.
 
 #### Nebius Provider Setup
 
@@ -210,6 +229,9 @@ Open `/docs` for the versioned FastAPI OpenAPI specification.
 | `POST /v1/decisions/evaluate` | Run a narrow calibrated yes/no decision |
 | `POST /v1/providers/validate` | Validate UI-supplied OpenAI and Nebius keys |
 | `POST /v1/workflows/langgraph/run` | Run the governed LangGraph vertical slice |
+| `GET /v1/integrations` | List integration adapters and health |
+| `POST /v1/integrations/scenarios/run` | Run an authorized connector scenario |
+| `GET /v1/integrations/audit` | Read recent sanitized integration records |
 | `POST /v1/agents/register` | Register an agent and tool allowlist |
 | `POST /v1/approvals/request` | Create a human approval request |
 | `GET /v1/approvals/{approval_id}` | Retrieve approval status |
@@ -226,7 +248,7 @@ Authorization: Bearer <BAZAI_CONTROL_API_KEY>
 ```
 
 The control API key is enforced when `BAZAI_CONTROL_API_KEY` is configured.
-The Connection page accepts OpenAI and Nebius keys, validates them through
+The Model Providers page accepts OpenAI and Nebius keys, validates them through
 their model-list endpoints, and keeps them in browser memory only. For each
 run, the selected key is sent to the control plane in a request header; with
 OpenAI selected, a validated Nebius key may be used for T0 fallback. Deploy
@@ -248,15 +270,26 @@ Optional configuration:
 | `BAZAI_OPENAI_REASONING_MODEL` | OpenAI reasoning model, default `gpt-4.1` |
 | `BAZAI_GRAPHRAG_MCP_URL` | Agentic GraphRAG MCP server |
 | `BAZAI_GRAPHRAG_API_KEY` | Optional GraphRAG MCP bearer credential |
-| `GEMINI_API_KEY` | Gemini Decision 1 fallback credential |
+| `GEMINI_API_KEY` | Optional Gemini Decision 1 fallback; not used by ADK |
 | `BAZAI_DECISION_MODEL` | Gemini decision model, default `gemini-decision-1` |
 | `NEBIUS_API_KEY` | Nebius server credential |
 | `NEBIUS_BASE_URL` | Nebius OpenAI-compatible endpoint |
 | `NEBIUS_MODEL` | Nebius model, default `zai-org/GLM-5.4` |
+| `BAZAI_WAKU_MCP_URL` | Optional Waku MCP endpoint |
+| `BAZAI_WAKU_API_KEY` | Optional server-side Waku credential |
+| `REDIS_URL` | Optional Redis connection URL |
+| `REDIS_KEY_PREFIX` | Redis namespace prefix |
+| `MILVUS_URI` | Optional Milvus endpoint |
+| `MILVUS_TOKEN` | Optional server-side Milvus credential |
+| `MILVUS_COLLECTION` | Milvus collection name |
+| `BAZAI_AGENT_AUTOLOOP_URL` | Optional Agent Autoloop hub URL |
+| `BAZAI_AGENT_AUTOLOOP_API_KEY` | Optional server-side Agent Autoloop credential |
 
 For architecture details, execution flow, security boundaries, and the
 framework comparison, read [BazAI Architecture](docs/bazai-architecture.md)
-and [How BazAI Works](docs/bazai-explanation.md).
+and [How BazAI Works](docs/bazai-explanation.md). The integration history is
+tracked in [the BazAI changelog](bazai_agent/CHANGELOG.md); coding guidance is
+in [SKILL.md](SKILL.md).
 
 
 ### Your First Agent

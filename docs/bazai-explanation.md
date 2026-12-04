@@ -35,6 +35,14 @@ Agent task
 Framework-specific code stays in an adapter. Shared authorization, memory,
 provider routing, classification, and audit logic stays in BazAI.
 
+The Agent Paradise workspace also exposes module-based connector scenarios.
+Each scenario is registered, authorized for the current tenant and agent, and
+run through an adapter. Google ADK 2.16 uses a native Nebius model adapter;
+Waku MCP, GoModel, Redis, Milvus, and Agent Autoloop have separate connectors.
+Their credentials are entered independently, sent per request, and not saved
+to browser storage. These connector scenarios are distinct from the governed
+LangGraph workflow and do not bypass its policy checks.
+
 ## For security teams
 
 BazAI uses deterministic enforcement rather than asking an LLM to decide
@@ -48,6 +56,8 @@ whether it is allowed to access data.
 - High-risk actions pause for human approval.
 - Verification is deterministic before optional model judgments.
 - Provider fallback cannot silently weaken policy.
+- Connector credentials are request-scoped and omitted from audit records.
+- Connector execution requires an explicit per-integration agent permission.
 
 The control API is intended to be behind enterprise authentication, TLS,
 network policy, and managed secrets in production.
@@ -74,6 +84,17 @@ The current provider configuration gives BazAI two independent capabilities:
 
 The provider decision is separate from the context decision. A permitted
 model route must still receive context assembled by BazAI.
+
+Google ADK uses Nebius through a custom ADK `BaseLlm`; it does not use
+LiteLLM or require a Gemini key. The ADK connector enables retry policy,
+function-tool translation, in-memory session initialization, and provider
+usage capture. Gemini remains optional only for the separate decision
+fallback.
+
+The connector modules support Waku MCP search/store, GoModel chat-completion
+requests, Redis get/set/delete under tenant-agent namespaces, Milvus
+search/insert with tenant-agent metadata, and Agent Autoloop events, messages,
+and named rule runs. Configure a separate credential for each connector.
 
 ## For end users
 
