@@ -1,5 +1,6 @@
 """Serve the isolated BazAI task UI and API."""
 
+import hmac
 import logging
 import os
 from pathlib import Path
@@ -10,16 +11,41 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+import httpx
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+)
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
+from bazai_agent.control_plane import (
+    AgentRegistration,
+    ApprovalRequest,
+    ContextAssembleRequest,
+    ContextSearchRequest,
+    ContextTier,
+    ControlPlane,
+    GenerateRequest,
+    RouteRequest,
+)
+from bazai_agent.decision_intelligence import (
+    DecisionEvaluationRequest,
+    FallbackDecisionEvaluator,
+    GeminiDecisionEvaluator,
+    NebiusDecisionEvaluator,
+)
 from bazai_agent.execution import (
     AgentBackend,
     SwarmWorkflow,
     run_agent,
 )
+from bazai_agent.langgraph_adapter import LangGraphVerticalSlice
+from bazai_agent.portable_context import AgenticGraphRAGAdapter
 from bazai_agent.protocols import router as protocols_router
 
 load_dotenv(Path(__file__).with_name(".env"), override=False)
@@ -31,6 +57,49 @@ RUNS_LOCK = Lock()
 
 app = FastAPI(title="BazAI Agent", version="1.0.0")
 app.include_router(protocols_router)
+control_plane = ControlPlane()
+
+
+def require_control_identity(
+    authorization: str | None = Header(default=None),
+    tenant_id: str | None = Header(
+        default=None,
+        alias="X-Tenant-ID",
+    ),
+    agent_id: str | None = Header(
+        default=None,
+        alias="X-Agent-ID",
+    ),
+) -> tuple[str, str]:
+    """Authenticate a control-plane caller and tenant identity."""
+    tenant_id = tenant_id.strip() if tenant_id else ""
+    agent_id = agent_id.strip() if agent_id else ""
+    if not tenant_id or not agent_id:
+        raise HTTPException(
+            status_code=422,
+            detail="X-Tenant-ID and X-Agent-ID are required.",
+        )
+
+    expected_key = os.getenv(
+        "BAZAI_CONTROL_API_KEY", ""
+    ).strip()
+    if expected_key:
+        provided_key = ""
+        if authorization and authorization.startswith("Bearer "):
+            provided_key = authorization.removeprefix(
+                "Bearer "
+            ).strip()
+        if not provided_key or not hmac.compare_digest(
+            provided_key,
+            expected_key,
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid control-plane credentials.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    return tenant_id, agent_id
 
 
 class TaskRequest(BaseModel):
@@ -111,6 +180,25 @@ class RunStatusResponse(BaseModel):
     run_id: str
     status: Literal["running", "completed", "failed"]
     result: TaskResponse | None = None
+
+
+class LangGraphRunRequest(BaseModel):
+    """Validate a governed LangGraph vertical-slice request."""
+
+    task: str = Field(min_length=1, max_length=10_000)
+    model_role: Literal["fast", "reasoning"] = "fast"
+    context_items: list[dict[str, str]] = Field(default_factory=list)
+    decision_request: DecisionEvaluationRequest | None = None
+
+    @field_validator("task")
+    @classmethod
+    def reject_blank_langgraph_task(cls, task: str) -> str:
+        """Reject LangGraph tasks containing only whitespace."""
+        if not task.strip():
+            raise ValueError(
+                "Task must contain at least one non-space character."
+            )
+        return task.strip()
 
 
 HTML_PAGE = """<!doctype html>
@@ -373,6 +461,497 @@ def home() -> str:
         The HTML interface for the agent.
     """
     return HTML_PAGE
+
+
+@app.get("/v1/health")
+def control_health() -> dict[str, str]:
+    """Return a framework-neutral control-plane health status."""
+    return {
+        "status": "healthy",
+        "service": "bazai-control-plane",
+    }
+
+
+@app.post("/v1/context/assemble")
+def assemble_context(
+    request: ContextAssembleRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Retrieve and assemble authorized context for an agent."""
+    tenant_id, agent_id = identity
+    try:
+        return control_plane.assemble_context(
+            tenant_id,
+            agent_id,
+            request,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.post("/v1/context/search")
+def search_context(
+    request: ContextSearchRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Search tenant and agent authorized memory."""
+    tenant_id, agent_id = identity
+    try:
+        matches = control_plane.search_memory(
+            tenant_id,
+            agent_id,
+            request,
+        )
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    return {
+        "tenant_id": tenant_id,
+        "agent_id": agent_id,
+        "matches": matches,
+    }
+
+
+@app.post("/v1/models/route")
+def route_model(
+    request: RouteRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Select a deterministic policy-approved model route."""
+    decision = control_plane.route_model(request)
+    return {
+        "tenant_id": identity[0],
+        "agent_id": identity[1],
+        "route": decision.model_dump(),
+    }
+
+
+@app.post("/v1/models/generate")
+def generate_model(
+    request: GenerateRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Execute one request through the replaceable LLM gateway."""
+    tenant_id, agent_id = identity
+    route = control_plane.route_model(
+        RouteRequest(
+            classification=request.classification,
+            residency="private"
+            if request.classification == ContextTier.T3
+            else None,
+        )
+    )
+    if not route.approved:
+        raise HTTPException(
+            status_code=403,
+            detail=route.reason,
+        )
+    if request.model and request.model != route.model:
+        raise HTTPException(
+            status_code=403,
+            detail="Requested model is not the approved route.",
+        )
+
+    gateway_url = os.getenv(
+        "BAZAI_LLM_GATEWAY_URL",
+        "",
+    ).strip()
+    if not gateway_url:
+        raise HTTPException(
+            status_code=503,
+            detail="LLM gateway is not configured.",
+        )
+
+    request_id = str(uuid4())
+    payload: dict[str, Any] = {
+        "model": route.model,
+        "messages": request.messages,
+        "temperature": request.temperature,
+    }
+    if request.max_tokens is not None:
+        payload["max_tokens"] = request.max_tokens
+
+    headers = {
+        "Content-Type": "application/json",
+        "X-Correlation-ID": request_id,
+    }
+    gateway_key = os.getenv(
+        "BAZAI_LLM_GATEWAY_API_KEY",
+        "",
+    ).strip()
+    if gateway_key:
+        headers["Authorization"] = f"Bearer {gateway_key}"
+
+    try:
+        with httpx.Client(timeout=60.0) as client:
+            response = client.post(
+                f"{gateway_url.rstrip('/')}/v1/chat/completions",
+                json=payload,
+                headers=headers,
+            )
+            response.raise_for_status()
+            result = response.json()
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=502,
+            detail="LLM gateway could not complete the request.",
+        ) from None
+
+    usage = result.get("usage")
+    usage_record = usage if isinstance(usage, dict) else {}
+    recorded = control_plane.record_usage(
+        tenant_id,
+        agent_id,
+        request_id,
+        usage_record,
+    )
+    choices = result.get("choices")
+    content = ""
+    if isinstance(choices, list) and choices:
+        message = choices[0].get("message")
+        if isinstance(message, dict):
+            content = str(message.get("content") or "")
+
+    return {
+        "request_id": request_id,
+        "tenant_id": tenant_id,
+        "agent_id": agent_id,
+        "route": route.model_dump(),
+        "response": content,
+        "usage": recorded["usage"],
+    }
+
+
+@app.post("/v1/decisions/evaluate")
+def evaluate_decision(
+    request: DecisionEvaluationRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Evaluate a narrow binary decision with calibrated confidence."""
+    evaluator = _configured_decision_evaluator()
+    if not evaluator.evaluators:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Set NEBIUS_API_KEY or GEMINI_API_KEY "
+                "to enable decision intelligence."
+            ),
+        )
+    try:
+        result = evaluator.evaluate(request)
+    except Exception as error:
+        raise HTTPException(
+            status_code=502,
+            detail="Decision intelligence providers failed.",
+        ) from error
+
+    return {
+        "tenant_id": identity[0],
+        "agent_id": identity[1],
+        "decision": result.model_dump(),
+    }
+
+
+@app.post("/v1/approvals/request")
+def request_approval(
+    request: ApprovalRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Create a pending human approval request."""
+    tenant_id, agent_id = identity
+    return control_plane.create_approval(
+        tenant_id,
+        agent_id,
+        request,
+    )
+
+
+@app.get("/v1/approvals/{approval_id}")
+def get_approval(
+    approval_id: str,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Retrieve a tenant-scoped approval."""
+    record = control_plane.get_approval(identity[0], approval_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Approval not found.",
+        )
+    return record
+
+
+@app.get("/v1/usage/{request_id}")
+def get_usage(
+    request_id: str,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Retrieve tenant-scoped usage evidence."""
+    record = control_plane.get_usage(identity[0], request_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Usage record not found.",
+        )
+    return record
+
+
+@app.post("/v1/agents/register")
+def register_agent(
+    registration: AgentRegistration,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Register a tenant-scoped agent and its tool allowlist."""
+    tenant_id, _agent_id = identity
+    if registration.agent_id != _agent_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Registered agent ID must match X-Agent-ID.",
+        )
+    return control_plane.register_agent(
+        tenant_id,
+        registration,
+    )
+
+
+def _configured_decision_evaluator(
+) -> FallbackDecisionEvaluator:
+    """Build Nebius-first decision fallback chain."""
+    evaluators = []
+    if os.getenv("NEBIUS_API_KEY", "").strip():
+        evaluators.append(NebiusDecisionEvaluator())
+    if os.getenv("GEMINI_API_KEY", "").strip():
+        evaluators.append(GeminiDecisionEvaluator())
+    return FallbackDecisionEvaluator(evaluators)
+
+
+def _call_nebius_model(
+    model_name: str,
+    messages: list[dict[str, str]],
+) -> tuple[str, dict[str, int], float]:
+    """Call Nebius for approved public routes."""
+    from openai import OpenAI
+
+    api_key = os.getenv("NEBIUS_API_KEY", "").strip()
+    base_url = os.getenv(
+        "NEBIUS_BASE_URL",
+        "https://api.tokenfactory.us-north1.nebius.com/v1/",
+    ).strip()
+    nebius_model = os.getenv(
+        "NEBIUS_MODEL",
+        "zai-org/GLM-5.4",
+    ).strip()
+    if not api_key:
+        raise RuntimeError("Nebius is not configured.")
+
+    client = OpenAI(
+        base_url=base_url,
+        api_key=api_key,
+        timeout=60.0,
+    )
+    try:
+        response = client.chat.completions.create(
+            model=nebius_model,
+            messages=messages,
+        )
+    finally:
+        client.close()
+
+    content = (
+        str(response.choices[0].message.content or "")
+        if response.choices
+        else ""
+    )
+    usage_value = getattr(response, "usage", None)
+    usage = {}
+    if usage_value is not None:
+        prompt_tokens = getattr(
+            usage_value,
+            "prompt_tokens",
+            None,
+        )
+        completion_tokens = getattr(
+            usage_value,
+            "completion_tokens",
+            None,
+        )
+        total_tokens = getattr(
+            usage_value,
+            "total_tokens",
+            None,
+        )
+        if isinstance(prompt_tokens, int):
+            usage["prompt_tokens"] = prompt_tokens
+        if isinstance(completion_tokens, int):
+            usage["completion_tokens"] = completion_tokens
+        if isinstance(total_tokens, int):
+            usage["total_tokens"] = total_tokens
+    return content, usage, 0.0
+
+
+def _call_approved_gateway_model(
+    model_name: str,
+    messages: list[dict[str, str]],
+) -> tuple[str, dict[str, int], float]:
+    """Call the configured OpenAI-compatible approved model gateway."""
+    gateway_url = os.getenv(
+        "BAZAI_LLM_GATEWAY_URL",
+        "",
+    ).strip()
+    actual_model = {
+        "approved-fast-chat": os.getenv(
+            "BAZAI_FAST_MODEL",
+            "approved-fast-chat",
+        ),
+        "approved-reasoning-chat": os.getenv(
+            "BAZAI_REASONING_MODEL",
+            "approved-reasoning-chat",
+        ),
+    }.get(model_name, model_name)
+
+    if gateway_url:
+        headers = {"Content-Type": "application/json"}
+        gateway_key = os.getenv(
+            "BAZAI_LLM_GATEWAY_API_KEY",
+            "",
+        ).strip()
+        if gateway_key:
+            headers["Authorization"] = f"Bearer {gateway_key}"
+
+        try:
+            with httpx.Client(timeout=60.0) as client:
+                response = client.post(
+                    f"{gateway_url.rstrip('/')}/v1/chat/completions",
+                    json={
+                        "model": actual_model,
+                        "messages": messages,
+                    },
+                    headers=headers,
+                )
+                response.raise_for_status()
+                result = response.json()
+
+            choices = result.get("choices")
+            content = ""
+            if isinstance(choices, list) and choices:
+                message = choices[0].get("message")
+                if isinstance(message, dict):
+                    content = str(
+                        message.get("content") or ""
+                    )
+
+            usage_value = result.get("usage")
+            usage = (
+                {
+                    str(key): int(value)
+                    for key, value in usage_value.items()
+                    if isinstance(value, (int, float))
+                }
+                if isinstance(usage_value, dict)
+                else {}
+            )
+            cost_value = result.get("cost_usd", 0.0)
+            cost = (
+                float(cost_value)
+                if isinstance(cost_value, (int, float))
+                else 0.0
+            )
+            return content, usage, cost
+        except Exception as error:  # noqa: BLE001
+            logger.warning(
+                "Primary LLM provider failed: %s",
+                type(error).__name__,
+            )
+
+    public_models = {
+        "approved-public-chat",
+        "approved-fast-chat",
+        "approved-reasoning-chat",
+    }
+    if model_name in public_models:
+        try:
+            return _call_nebius_model(
+                model_name,
+                messages,
+            )
+        except Exception as error:  # noqa: BLE001
+            logger.warning(
+                "Nebius fallback failed: %s",
+                type(error).__name__,
+            )
+
+    raise RuntimeError(
+        "No approved model provider completed the request."
+    )
+
+
+@app.post("/v1/workflows/langgraph/run")
+def run_langgraph_workflow(
+    request: LangGraphRunRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Run the first governed LangGraph enterprise task."""
+    tenant_id, agent_id = identity
+    if control_plane.get_agent(tenant_id, agent_id) is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Agent is not registered.",
+        )
+    gateway_configured = bool(
+        os.getenv("BAZAI_LLM_GATEWAY_URL", "").strip()
+    )
+    nebius_configured = bool(
+        os.getenv("NEBIUS_API_KEY", "").strip()
+    )
+    if not gateway_configured and not nebius_configured:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "No LLM gateway or Nebius provider is configured."
+            ),
+        )
+    try:
+        graphrag_url = os.getenv(
+            "BAZAI_GRAPHRAG_MCP_URL",
+            "",
+        ).strip()
+        graphrag_api_key = os.getenv(
+            "BAZAI_GRAPHRAG_API_KEY",
+            "",
+        ).strip() or None
+        portable_context = (
+            AgenticGraphRAGAdapter(
+                graphrag_url,
+                graphrag_api_key,
+            )
+            if graphrag_url
+            else None
+        )
+        slice = LangGraphVerticalSlice(
+            control_plane,
+            _call_approved_gateway_model,
+            portable_context,
+            _configured_decision_evaluator(),
+        )
+        report = slice.run(
+            tenant_id,
+            agent_id,
+            request.task,
+            request.model_role,
+            request.context_items,
+            request.decision_request,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=502,
+            detail="LLM gateway could not complete the request.",
+        ) from None
+
+    if report.get("error") == "LLM gateway is not configured.":
+        raise HTTPException(
+            status_code=503,
+            detail="LLM gateway is not configured.",
+        )
+    return report
 
 
 def _is_provider_failure(error: BaseException) -> bool:

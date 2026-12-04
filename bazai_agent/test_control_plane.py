@@ -1,0 +1,413 @@
+"""Tests for the initial BazAI control-plane API."""
+
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from bazai_agent import app as app_module
+from bazai_agent.control_plane import classify_context
+
+client = TestClient(app_module.app)
+HEADERS = {
+    "X-Tenant-ID": "tenant-a",
+    "X-Agent-ID": "agent-a",
+}
+
+
+def test_control_identity_requires_tenant_and_agent() -> None:
+    """Reject control requests without tenant and agent scope."""
+    response = client.post(
+        "/v1/context/assemble",
+        json={"task": "Summarize public documentation"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_classification_defaults_unknown_to_restricted() -> None:
+    """Fail closed for secrets and ambiguous context."""
+    assert classify_context("API key: test-secret").value == "T3"
+    assert classify_context("Internal architecture").value == "T1"
+    assert classify_context("Public documentation").value == "T0"
+    assert classify_context("").value == "T3"
+
+
+def test_context_assembly_preserves_mandatory_context() -> None:
+    """Deduplicate context and preserve mandatory instructions."""
+    response = client.post(
+        "/v1/context/assemble",
+        headers=HEADERS,
+        json={
+            "task": "Summarize the policy",
+            "context_items": [
+                {
+                    "content": "Internal policy",
+                    "source": "policy.md",
+                    "classification": "T1",
+                },
+                {
+                    "content": "Internal policy",
+                    "source": "policy.md",
+                },
+            ],
+            "mandatory_instructions": [
+                "Never disclose secrets",
+            ],
+            "token_budget": 8192,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["classification"] == "T1"
+    assert body["mandatory_instructions"] == [
+        "Never disclose secrets"
+    ]
+    assert body["context"].count("Internal policy") == 1
+    assert body["tokens"]["after"] <= 8192
+    assert body["tokens"]["before"] >= 0
+
+
+def test_context_budget_rejects_expensive_assembly() -> None:
+    """Reject assembly instead of silently dropping mandatory context."""
+    response = client.post(
+        "/v1/context/assemble",
+        headers=HEADERS,
+        json={
+            "task": "test",
+            "context_items": [
+                {
+                    "content": "x" * 20_000,
+                    "source": "oversized.txt",
+                }
+            ],
+            "mandatory_instructions": [
+                "Preserve this instruction"
+            ],
+            "token_budget": 256,
+        },
+    )
+
+    assert response.status_code == 422
+    assert "token budget" in response.json()["detail"]
+
+
+def test_t3_requires_private_model_route() -> None:
+    """Block T3 context from public hosted model routing."""
+    public = client.post(
+        "/v1/models/route",
+        headers=HEADERS,
+        json={"classification": "T3"},
+    )
+    private = client.post(
+        "/v1/models/route",
+        headers=HEADERS,
+        json={
+            "classification": "T3",
+            "residency": "private",
+        },
+    )
+
+    assert public.status_code == 200
+    assert public.json()["route"]["approved"] is False
+    assert private.status_code == 200
+    assert private.json()["route"]["approved"] is True
+
+
+def test_agent_registration_and_tenant_search_isolation(
+    monkeypatch,
+) -> None:
+    """Search memory only for the registered tenant and agent."""
+    monkeypatch.delenv(
+        "BAZAI_CONTROL_API_KEY",
+        raising=False,
+    )
+    registration = client.post(
+        "/v1/agents/register",
+        headers=HEADERS,
+        json={
+            "agent_id": "agent-a",
+            "role": "analyst",
+            "allowed_tools": ["search"],
+        },
+    )
+    assert registration.status_code == 200
+
+    unauthorized = client.post(
+        "/v1/context/search",
+        headers={
+            "X-Tenant-ID": "tenant-b",
+            "X-Agent-ID": "agent-a",
+        },
+        json={"query": "policy"},
+    )
+    assert unauthorized.status_code == 403
+
+
+def test_control_api_key_is_required_when_configured(monkeypatch) -> None:
+    """Enforce the configured control API credential."""
+    monkeypatch.setenv(
+        "BAZAI_CONTROL_API_KEY",
+        "control-test-key",
+    )
+    response = client.post(
+        "/v1/context/assemble",
+        headers={
+            "X-Tenant-ID": "tenant-a",
+            "X-Agent-ID": "agent-a",
+        },
+        json={"task": "Summarize public documentation"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_generate_requires_configured_llm_gateway(monkeypatch) -> None:
+    """Do not call an unconfigured or unapproved provider directly."""
+    monkeypatch.delenv(
+        "BAZAI_LLM_GATEWAY_URL",
+        raising=False,
+    )
+    response = client.post(
+        "/v1/models/generate",
+        headers=HEADERS,
+        json={
+            "messages": [
+                {"role": "user", "content": "Hello"}
+            ],
+            "classification": "T0",
+        },
+    )
+
+    assert response.status_code == 503
+
+
+def test_nebius_public_chat_fallback(monkeypatch) -> None:
+    """Use Nebius only when the public approved route needs fallback."""
+    monkeypatch.setenv(
+        "NEBIUS_API_KEY",
+        "nebius-test-key",
+    )
+    monkeypatch.setenv(
+        "NEBIUS_BASE_URL",
+        "https://api.tokenfactory.us-north1.nebius.com/v1/",
+    )
+    monkeypatch.setenv(
+        "NEBIUS_MODEL",
+        "zai-org/GLM-5.4",
+    )
+    monkeypatch.delenv(
+        "BAZAI_LLM_GATEWAY_URL",
+        raising=False,
+    )
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            assert kwargs["base_url"] == (
+                "https://api.tokenfactory.us-north1.nebius.com/v1/"
+            )
+            assert kwargs["api_key"] == "nebius-test-key"
+            self.chat = SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=self.create
+                )
+            )
+
+        def create(self, *, model, messages):
+            assert model == "zai-org/GLM-5.4"
+            assert messages == [
+                {"role": "user", "content": "Hello"}
+            ]
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content="Nebius answer"
+                        )
+                    )
+                ],
+                usage=SimpleNamespace(
+                    prompt_tokens=10,
+                    completion_tokens=5,
+                    total_tokens=15,
+                ),
+            )
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(
+        "openai.OpenAI",
+        FakeClient,
+    )
+
+    response, usage, cost = app_module._call_approved_gateway_model(
+        "approved-fast-chat",
+        [{"role": "user", "content": "Hello"}],
+    )
+
+    assert response == "Nebius answer"
+    assert usage["prompt_tokens"] == 10
+    assert cost == 0.0
+
+
+def test_decision_endpoint_requires_configured_provider(monkeypatch) -> None:
+    """Report unavailable decision intelligence without leaking credentials."""
+    monkeypatch.delenv(
+        "BAZAI_CONTROL_API_KEY",
+        raising=False,
+    )
+    monkeypatch.delenv(
+        "GEMINI_API_KEY",
+        raising=False,
+    )
+    monkeypatch.delenv(
+        "NEBIUS_API_KEY",
+        raising=False,
+    )
+    response = client.post(
+        "/v1/decisions/evaluate",
+        headers=HEADERS,
+        json={
+            "input": "The item arrived damaged.",
+            "instructions": "Is this a defect?",
+        },
+    )
+
+    assert response.status_code == 503
+
+
+def test_generate_gateway_success_records_usage(monkeypatch) -> None:
+    """Call the gateway and return a tenant-scoped usage record."""
+    monkeypatch.setenv(
+        "BAZAI_LLM_GATEWAY_URL",
+        "https://gateway.example",
+    )
+    monkeypatch.setenv(
+        "BAZAI_LLM_GATEWAY_API_KEY",
+        "gateway-test-key",
+    )
+
+    class FakeClient:
+        def __init__(self, timeout):
+            assert timeout == 60.0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def post(self, url, json, headers):
+            assert url == (
+                "https://gateway.example/v1/chat/completions"
+            )
+            assert headers["Authorization"] == (
+                "Bearer gateway-test-key"
+            )
+
+            class FakeResponse:
+                def raise_for_status(self):
+                    return None
+
+                def json(self):
+                    return {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": "Gateway answer"
+                                }
+                            }
+                        ],
+                        "usage": {
+                            "input_tokens": 10,
+                            "output_tokens": 5,
+                        },
+                    }
+
+            return FakeResponse()
+
+    monkeypatch.setattr(
+        app_module.httpx,
+        "Client",
+        FakeClient,
+    )
+
+    response = client.post(
+        "/v1/models/generate",
+        headers=HEADERS,
+        json={
+            "messages": [
+                {"role": "user", "content": "Hello"}
+            ],
+            "classification": "T0",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["response"] == "Gateway answer"
+    assert body["usage"]["input_tokens"] == 10
+
+    usage = client.get(
+        f"/v1/usage/{body['request_id']}",
+        headers=HEADERS,
+    )
+    assert usage.status_code == 200
+
+
+def test_approval_cannot_be_bypassed(monkeypatch) -> None:
+    """Keep approval pending until explicitly confirmed."""
+    monkeypatch.delenv(
+        "BAZAI_CONTROL_API_KEY",
+        raising=False,
+    )
+    created = client.post(
+        "/v1/approvals/request",
+        headers=HEADERS,
+        json={
+            "action": "Delete restricted records",
+            "reason": "High-impact operation",
+        },
+    )
+    assert created.status_code == 200
+    approval_id = created.json()["approval_id"]
+    status = client.get(
+        f"/v1/approvals/{approval_id}",
+        headers=HEADERS,
+    )
+    assert status.status_code == 200
+    assert status.json()["status"] == "pending"
+
+
+def test_langgraph_endpoint_requires_gateway(monkeypatch) -> None:
+    """Block LangGraph execution before model calls if gateway is absent."""
+    monkeypatch.delenv(
+        "BAZAI_CONTROL_API_KEY",
+        raising=False,
+    )
+    monkeypatch.delenv(
+        "BAZAI_LLM_GATEWAY_URL",
+        raising=False,
+    )
+    registration = client.post(
+        "/v1/agents/register",
+        headers=HEADERS,
+        json={
+            "agent_id": "agent-a",
+            "role": "analyst",
+            "allowed_tools": ["read_enterprise_policy"],
+        },
+    )
+    assert registration.status_code == 200
+
+    response = client.post(
+        "/v1/workflows/langgraph/run",
+        headers=HEADERS,
+        json={
+            "task": "Summarize public policy",
+            "model_role": "fast",
+        },
+    )
+
+    assert response.status_code == 503

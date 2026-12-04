@@ -117,15 +117,60 @@ SWARMS_TELEMETRY_ON
 ```
 
 
-### BazAI Agent UI and Protocol Gateway
+### BazAI Enterprise Intelligence and Trust Control Plane
 
-The isolated `bazai_agent/` application provides a task-entry UI, JSON API,
-and optional inbound/outbound A2A and legacy BeeAI ACP interoperability. It
-does not modify the Swarms framework. The OpenAI Agents SDK backend is the
-default; the original single Swarms Agent remains selectable in the UI.
+BazAI is the control plane for autonomous agent execution. Swarms, LangGraph,
+and OpenAI Agents SDK remain replaceable execution engines. BazAI decides
+which context may be used, which model and provider may receive it, whether
+tools are allowed, and whether a result is verified.
 
-From the repository root, install the framework and app dependencies, then
-create the app's local environment file:
+| Capability | Implementation |
+|---|---|
+| Agent execution | LangGraph vertical slice, Swarms workflows, OpenAI Agents SDK |
+| Identity and tenant scope | Required `X-Tenant-ID` and `X-Agent-ID` headers |
+| Context assembly | Deduplication, provenance, classification, and token budgets |
+| Policy routing | Deterministic T0-T3 data tiers and approved provider routes |
+| Portable memory | Optional Agentic GraphRAG MCP retrieval |
+| Decision intelligence | Nebius `GLM-5.4` primary, Gemini Decision 1 fallback |
+| Model routing | Configured gateway with Nebius fallback for approved public routes |
+| Agent approvals | Pending approval records and risk-based execution gates |
+| Verification | Deterministic route, tool, output, approval, secret, and decision checks |
+| Interoperability | A2A agent discovery/execution and synchronous legacy ACP |
+
+#### Nebius Provider Setup
+
+Set Nebius credentials in `bazai_agent/.env`:
+
+```bash
+NEBIUS_API_KEY=
+NEBIUS_BASE_URL=https://api.tokenfactory.us-north1.nebius.com/v1/
+NEBIUS_MODEL=zai-org/GLM-5.4
+```
+
+BazAI uses the OpenAI-compatible Nebius client:
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url=os.getenv("NEBIUS_BASE_URL"),
+    api_key=os.environ["NEBIUS_API_KEY"],
+)
+response = client.chat.completions.create(
+    model="zai-org/GLM-5.4",
+    messages=[
+        {"role": "system", "content": "Answer accurately."},
+        {"role": "user", "content": "Explain the architecture."},
+    ],
+)
+```
+
+Nebius is an approved provider for public T0 workload fallback. BazAI does
+not send T2 confidential or T3 restricted context to Nebius without a specific
+approved private-route configuration.
+
+#### Start BazAI
 
 ```bash
 python -m venv .venv
@@ -133,77 +178,59 @@ source .venv/bin/activate
 pip install -e .
 pip install -r bazai_agent/requirements.txt
 cp bazai_agent/.env.example bazai_agent/.env
-```
-
-Set `OPENAI_API_KEY` in `bazai_agent/.env` or enter it for a single UI run.
-Never commit the `.env` file. The required model is `gpt-5.4`. To use the
-OpenAI Agents SDK, a task is run by a Director agent with up to six model turns;
-configured A2A and ACP peers are exposed to it as tools. To use the standalone
-Swarms backend, select it in the UI or set `BAZAI_DEFAULT_BACKEND=swarms` for
-protocol requests. Its model calls use RouteHub when
-`SWARMS_LLM_BACKEND=routehub` (the `.env.example` setting); set it to `litellm`
-to switch back. RouteHub is installed by the app requirements. `rustworkx` is
-not included because BazAI does not use GraphWorkflow.
-
-When `Swarms Agent` is selected, the `Swarms workflow` selector offers
-`SequentialWorkflow`, `ConcurrentWorkflow`, `AgentRearrange`, `GraphWorkflow`,
-`SwarmRouter`, `MixtureOfAgents`, `GroupChat`, `HierarchicalSwarm`, and
-`SocialAlgorithms`, in addition to the single-Agent option. Every Agent in a
-workflow receives the key for that request directly; the application does not
-set the process-wide `OPENAI_API_KEY` from UI input. Runs use `gpt-5.4` and
-bounded workflow loops. Usage is aggregated from participating agents when
-reported by the model provider. `HeavySwarm` and `AutoSwarmBuilder` are not
-offered because they construct internal LLM clients without a per-request key
-parameter; their support would require separate server-side credential
-configuration.
-
-Start the app from the repository root:
-
-```bash
 python -m uvicorn bazai_agent.app:app --host 0.0.0.0 --port 8000
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The UI posts the task,
-key, and backend to `POST /api/run`. The server validates the key with OpenAI,
-returns a run ID, executes the selected backend in the background, and serves
-the result from `GET /api/runs/{run_id}`. The API key is used for this run,
-kept in memory only, and cleared from the UI after submission. Token usage is
-displayed when reported; neither backend currently reports billing cost.
-Key validation calls OpenAI's model-list endpoint first, so restricted keys
-must have permission to list models as well as invoke the selected model.
-Failed runs include the exception class in execution details to aid diagnosis;
-exception messages, which could contain sensitive data, are not returned.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) for the existing task UI.
+Open `/docs` for the versioned FastAPI OpenAPI specification.
 
-Optional environment variables in `bazai_agent/.env`:
+#### Core Control-Plane APIs
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/context/assemble` | Assemble tenant-authorized, deduplicated context |
+| `POST /v1/context/search` | Search framework-independent memory |
+| `POST /v1/models/route` | Select an approved provider route |
+| `POST /v1/models/generate` | Invoke the replaceable LLM gateway |
+| `POST /v1/decisions/evaluate` | Run a narrow calibrated yes/no decision |
+| `POST /v1/workflows/langgraph/run` | Run the governed LangGraph vertical slice |
+| `POST /v1/agents/register` | Register an agent and tool allowlist |
+| `POST /v1/approvals/request` | Create a human approval request |
+| `GET /v1/approvals/{approval_id}` | Retrieve approval status |
+| `GET /v1/usage/{request_id}` | Retrieve correlated usage evidence |
+| `GET /v1/health` | Check control-plane health |
+
+Control-plane calls require:
+
+```text
+X-Tenant-ID: tenant-a
+X-Agent-ID: agent-a
+Authorization: Bearer <BAZAI_CONTROL_API_KEY>
+```
+
+The control API key is enforced when `BAZAI_CONTROL_API_KEY` is configured.
+Keep provider credentials and API keys in server environment variables.
+
+Optional configuration:
 
 | Variable | Purpose |
 |---|---|
-| `BAZAI_DEFAULT_BACKEND` | Backend for inbound protocol calls: `openai_agents` (default) or `swarms`. |
-| `SWARMS_LLM_BACKEND` | LLM client used by the Swarms backend: `routehub` or `litellm`. |
-| `BAZAI_PROTOCOL_API_KEY` | Set a strong bearer token to enable inbound A2A and ACP task execution. If unset, those execution routes are disabled. |
-| `BAZAI_PUBLIC_URL` | Public base URL included in the A2A agent card. |
-| `BAZAI_A2A_AGENT_URL` | Base URL for one outbound A2A agent. |
-| `BAZAI_A2A_AGENT_API_KEY` | Optional bearer token for the outbound A2A agent. |
-| `BAZAI_ACP_AGENT_URL` | Base URL for one outbound legacy ACP agent. |
-| `BAZAI_ACP_AGENT_NAME` | Agent name on the outbound ACP server. Both ACP URL and name are required to enable the tool. |
-| `BAZAI_ACP_AGENT_API_KEY` | Optional bearer token for the outbound ACP agent. |
+| `BAZAI_CONTROL_API_KEY` | Authenticate control-plane calls |
+| `BAZAI_LLM_GATEWAY_URL` | OpenAI-compatible primary LLM gateway |
+| `BAZAI_LLM_GATEWAY_API_KEY` | Credential for that gateway |
+| `BAZAI_FAST_MODEL` | Fast public-model identifier |
+| `BAZAI_REASONING_MODEL` | Reasoning public-model identifier |
+| `BAZAI_GRAPHRAG_MCP_URL` | Agentic GraphRAG MCP server |
+| `BAZAI_GRAPHRAG_API_KEY` | Optional GraphRAG MCP bearer credential |
+| `GEMINI_API_KEY` | Gemini Decision 1 fallback credential |
+| `BAZAI_DECISION_MODEL` | Gemini decision model, default `gemini-decision-1` |
+| `NEBIUS_API_KEY` | Nebius server credential |
+| `NEBIUS_BASE_URL` | Nebius OpenAI-compatible endpoint |
+| `NEBIUS_MODEL` | Nebius model, default `zai-org/GLM-5.4` |
 
-Inbound A2A endpoints are `GET /.well-known/agent-card.json` and authenticated
-`POST /a2a` (JSON-RPC `SendMessage`, synchronous text only). Legacy ACP
-discovery and execution are `GET /agents` and authenticated `POST /runs`.
-Configured outbound A2A and ACP agents are available as tools to the OpenAI
-Agents SDK backend; endpoint URLs are server configuration, not user input.
-ACP is retained as a legacy compatibility protocol: BeeAI ACP has moved under
-the A2A ecosystem and its original SDK/server project is archived. This
-application implements only the synchronous text-run subset, not streaming,
-sessions, or multi-stage ACP run management.
-
-For browser access from containers or remote workspaces, forward port 8000 to
-your local machine and open the forwarded URL. Binding to `0.0.0.0` makes the
-development server reachable from the container network; before public
-deployment, use TLS, a production ASGI server, network restrictions, and
-appropriate request/rate limits. Do not expose a server with a weak
-`BAZAI_PROTOCOL_API_KEY`.
+For architecture details, execution flow, security boundaries, and the
+framework comparison, read [BazAI Architecture](docs/bazai-architecture.md)
+and [How BazAI Works](docs/bazai-explanation.md).
 
 
 ### Your First Agent
