@@ -1,0 +1,10 @@
+fastapi>=0.104.0
+uvicorn>=0.24.0
+python-dotenv>=1.0.0
+openai-agents>=0.26.2,<0.27.0
+routehub>=0.4.0
+langgraph==1.2.25
+google-genai>=3.2
+google-adk>=2.16.0,<2.17.0
+redis>=5.0.0,<8.0.0
+pymilvus>=2.4.0,<3.0.0

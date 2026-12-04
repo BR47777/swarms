@@ -1,0 +1,195 @@
+from typing import Callable, List, Union
+
+from swarms.prompts.agent_conversation_aggregator import (
+    AGGREGATOR_SYSTEM_PROMPT,
+)
+from swarms.structs.agent import Agent
+from swarms.structs.context_utils import agent_answer, messages_for
+from swarms.structs.conversation import Conversation
+from swarms.structs.multi_agent_exec import run_agents_concurrently
+from swarms.utils.history_output_formatter import (
+    HistoryOutputType,
+    history_output_formatter,
+)
+
+
+def aggregator_agent_task_prompt(
+    task: str, workers: List[Agent], conversation: Conversation
+):
+    """The aggregator's instruction. The conversation itself is sent
+    alongside it as chat turns, not pasted in here as one string."""
+    return f"""
+    Please analyze and summarize the multi-agent conversation in the messages above, following your guidelines for comprehensive synthesis:
+
+    Conversation Context:
+    Original Task: {task}
+    Number of Participating Agents: {len(workers)}
+
+    Please provide a 3,000 word comprehensive summary report of the conversation.
+    """
+
+
+def aggregate(
+    workers: List[Agent],
+    task: str = None,
+    type: HistoryOutputType = "all",
+    aggregator_model_name: str = "claude-sonnet-5",
+):
+    """
+    Aggregate a list of tasks into a single task.
+    """
+
+    if task is None:
+        raise ValueError("Task is required in the aggregator block")
+
+    if workers is None:
+        raise ValueError(
+            "Workers is required in the aggregator block"
+        )
+
+    if not isinstance(workers, list):
+        raise ValueError("Workers must be a list of Callable")
+
+    if not all(isinstance(worker, Callable) for worker in workers):
+        raise ValueError("Workers must be a list of Callable")
+
+    conversation = Conversation()
+
+    aggregator_agent = Agent(
+        agent_name="Aggregator",
+        agent_description="Expert agent specializing in analyzing and synthesizing multi-agent conversations",
+        system_prompt=AGGREGATOR_SYSTEM_PROMPT,
+        max_loops=1,
+        model_name=aggregator_model_name,
+        output_type="final",
+        temperature=None,
+        top_p=None,
+    )
+
+    results = run_agents_concurrently(agents=workers, task=task)
+
+    for result, agent in zip(results, workers):
+        conversation.add(
+            content=agent_answer(agent, result),
+            role=agent.agent_name or "Worker",
+        )
+
+    final_result = aggregator_agent.run(
+        task=aggregator_agent_task_prompt(
+            task, workers, conversation
+        ),
+        messages=messages_for("Aggregator", conversation),
+    )
+
+    conversation.add(
+        content=final_result, role=aggregator_agent.agent_name
+    )
+
+    return history_output_formatter(
+        conversation=conversation, type=type
+    )
+
+
+def run_agent(
+    agent: Agent,
+    task: str,
+    type: HistoryOutputType = "all",
+    *args,
+    **kwargs,
+):
+    """
+    Run an agent on a task.
+
+    Args:
+        agent (Agent): The agent to run
+        task (str): The task to run the agent on
+        type (HistoryOutputType, optional): The type of history output. Defaults to "all".
+        *args: Variable length argument list
+        **kwargs: Arbitrary keyword arguments
+
+    Returns:
+        Any: The result of running the agent
+
+    Raises:
+        ValueError: If agent or task is None
+        TypeError: If agent is not an instance of Agent
+    """
+    if agent is None:
+        raise ValueError("Agent cannot be None")
+
+    if task is None:
+        raise ValueError("Task cannot be None")
+
+    if not isinstance(agent, Agent):
+        raise TypeError("Agent must be an instance of Agent")
+
+    try:
+        return agent.run(task=task, *args, **kwargs)
+    except Exception as e:
+        raise RuntimeError(f"Error running agent: {str(e)}")
+
+
+def find_agent_by_name(
+    agents: List[Union[Agent, Callable]], agent_name: str
+) -> Agent:
+    """Find an agent by its name in a list of agents.
+
+    Args:
+        agents: List of agents to search through.
+        agent_name: Name of the agent to find.
+
+    Returns:
+        The found agent.
+
+    Raises:
+        ValueError: If agents list is empty, agent_name is blank,
+            or not found.
+        TypeError: If agent_name is not a string.
+    """
+    if not agents:
+        raise ValueError("Agents list cannot be empty")
+
+    if not isinstance(agent_name, str):
+        raise TypeError("Agent name must be a string")
+
+    if not agent_name or agent_name.isspace():
+        raise ValueError("Agent name cannot be empty or whitespace")
+
+    for agent in agents:
+        if (
+            getattr(agent, "agent_name", None)
+            or getattr(agent, "name", None)
+        ) == agent_name:
+            return agent
+
+    raise ValueError(f"Agent with name '{agent_name}' not found")
+
+
+def find_agent_by_id(
+    agents: List[Union["Agent", Callable]],
+    agent_id: str,
+) -> Agent:
+    """
+    Find an agent by its id in a list of agents.
+
+    Args:
+        agents (List[Union[Agent, Callable]]): The list of agent objects to search through.
+        agent_id (str): The unique identifier of the agent to find.
+
+    Returns:
+        Agent: The agent object with the matching id, or None if no match is found.
+    """
+    return next(
+        (agent for agent in agents if agent.id == agent_id), None
+    )
+
+
+def return_all_agent_names(
+    agents: List[Union["Agent", Callable]],
+) -> List[str]:
+    """
+    Return all agent names from a list of agents.
+    Uses map for speed (avoids interpreter loop overhead of list comp).
+    """
+    attr = getattr  # local reference for faster attribute access
+    return list(map(lambda a: attr(a, "agent_name"), agents))

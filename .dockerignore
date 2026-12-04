@@ -1,3 +1,6 @@
-.env
-__pycache__
-.venv
+*
+!pyproject.toml
+!README.md
+!swarms
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,1399 @@
+import json
+from typing import Any, Callable, Dict, List, Optional, Union
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from pydantic import BaseModel, Field
+
+from swarms.tools.py_func_to_openai_func_str import (
+    convert_multiple_functions_to_openai_function_schema,
+    get_openai_function_schema_from_func,
+)
+from swarms.tools.pydantic_to_json import (
+    base_model_to_openai_function,
+)
+from swarms.tools.tool_parse_exec import parse_and_execute_json
+from swarms.utils.loguru_logger import initialize_logger
+
+logger = initialize_logger(log_folder="base_tool")
+
+
+# Custom Exceptions
+class BaseToolError(Exception):
+    """Base exception class for all BaseTool related errors."""
+
+    pass
+
+
+class ToolValidationError(BaseToolError):
+    """Raised when tool validation fails."""
+
+    pass
+
+
+class ToolExecutionError(BaseToolError):
+    """Raised when tool execution fails."""
+
+    pass
+
+
+class ToolNotFoundError(BaseToolError):
+    """Raised when a requested tool is not found."""
+
+    pass
+
+
+class FunctionSchemaError(BaseToolError):
+    """Raised when function schema conversion fails."""
+
+    pass
+
+
+class ToolDocumentationError(BaseToolError):
+    """Raised when tool documentation is missing or invalid."""
+
+    pass
+
+
+class ToolTypeHintError(BaseToolError):
+    """Raised when tool type hints are missing or invalid."""
+
+    pass
+
+
+class BaseTool(BaseModel):
+    """
+    A comprehensive tool management system for function calling, schema conversion, and execution.
+
+    This class provides a unified interface for:
+    - Converting functions to OpenAI function calling schemas
+    - Managing Pydantic models and their schemas
+    - Executing tools with proper error handling and validation
+    - Caching expensive operations for improved performance
+
+    Attributes:
+        verbose (Optional[bool]): Enable detailed logging output
+        base_models (Optional[List[type[BaseModel]]]): List of Pydantic models to manage
+        autocheck (Optional[bool]): Enable automatic validation checks
+        auto_execute_tool (Optional[bool]): Enable automatic tool execution
+        tools (Optional[List[Callable[..., Any]]]): List of callable functions to manage
+        tool_system_prompt (Optional[str]): System prompt for tool operations
+        function_map (Optional[Dict[str, Callable]]): Mapping of function names to callables
+        list_of_dicts (Optional[List[Dict[str, Any]]]): List of dictionary representations
+
+    Examples:
+        >>> tool_manager = BaseTool(verbose=True, tools=[my_function])
+        >>> schema = tool_manager.func_to_dict(my_function)
+    """
+
+    verbose: Optional[bool] = None
+    base_models: Optional[List[type[BaseModel]]] = None
+    autocheck: Optional[bool] = None
+    auto_execute_tool: Optional[bool] = None
+    tools: Optional[List[Callable[..., Any]]] = None
+    tool_system_prompt: Optional[str] = Field(
+        None,
+        description="The system prompt for the tool system.",
+    )
+    function_map: Optional[Dict[str, Callable]] = None
+    list_of_dicts: Optional[List[Dict[str, Any]]] = None
+
+    def model_post_init(self, __context: Any) -> None:
+        by_name = {}
+        for tool in self.tools or []:
+            name = getattr(tool, "__name__", None)
+            if by_name.setdefault(name, tool) != tool:
+                raise ValueError(
+                    f"Two different tools are named {name!r}. Tool "
+                    "calls are matched by name, so rename one of them."
+                )
+
+    def _log_if_verbose(
+        self, level: str, message: str, *args, **kwargs
+    ) -> None:
+        """
+        Log message only if verbose mode is enabled.
+
+        Args:
+            level (str): Log level ('info', 'error', 'warning', 'debug')
+            message (str): Message to log
+            *args: Additional arguments for the logger
+            **kwargs: Additional keyword arguments for the logger
+        """
+        if self.verbose:
+            log_method = getattr(logger, level.lower(), logger.info)
+            log_method(message, *args, **kwargs)
+
+    def func_to_dict(
+        self,
+        function: Callable[..., Any] = None,
+    ) -> Dict[str, Any]:
+        """
+        Convert a callable function to OpenAI function calling schema dictionary.
+
+        This method transforms a Python function into a dictionary format compatible
+        with OpenAI's function calling API.
+
+        Args:
+            function (Callable[..., Any]): The function to convert
+
+        Returns:
+            Dict[str, Any]: OpenAI function calling schema dictionary
+
+        Raises:
+            FunctionSchemaError: If function schema conversion fails
+            ToolValidationError: If function validation fails
+
+        Examples:
+            >>> def add(a: int, b: int) -> int:
+            ...     '''Add two numbers'''
+            ...     return a + b
+            >>> tool = BaseTool()
+            >>> schema = tool.func_to_dict(add)
+        """
+        if not callable(function):
+            raise ToolValidationError("Input must be callable")
+
+        try:
+            return get_openai_function_schema_from_func(function)
+        except Exception as e:
+            raise FunctionSchemaError(
+                f"Failed to convert function to dict: {e}"
+            ) from e
+
+    def base_model_to_dict(
+        self,
+        pydantic_type: type[BaseModel],
+        output_str: bool = False,
+    ) -> Union[dict[str, Any], str]:
+        """
+        Convert a Pydantic BaseModel to OpenAI function calling schema dictionary.
+
+        This method transforms a Pydantic model into a dictionary format compatible
+        with OpenAI's function calling API.
+
+        Args:
+            pydantic_type (type[BaseModel]): The Pydantic model class to convert
+            output_str (bool): Whether to return string output format
+
+        Returns:
+            Union[dict[str, Any], str]: OpenAI function calling schema dictionary or JSON string
+
+        Raises:
+            ToolValidationError: If pydantic_type validation fails
+            FunctionSchemaError: If schema conversion fails
+
+        Examples:
+            >>> class MyModel(BaseModel):
+            ...     name: str
+            ...     age: int
+            >>> tool = BaseTool()
+            >>> schema = tool.base_model_to_dict(MyModel)
+        """
+        if pydantic_type is None:
+            raise ToolValidationError(
+                "Pydantic type parameter cannot be None"
+            )
+
+        if not isinstance(pydantic_type, type) or not issubclass(
+            pydantic_type, BaseModel
+        ):
+            raise ToolValidationError(
+                "pydantic_type must be a subclass of BaseModel"
+            )
+
+        try:
+            base_result = base_model_to_openai_function(
+                pydantic_type, output_str=output_str
+            )
+        except Exception as e:
+            raise FunctionSchemaError(
+                f"Failed to convert Pydantic model to schema: {e}"
+            ) from e
+
+        if output_str:
+            return base_result
+
+        return {
+            "type": "function",
+            "function": base_result["functions"][0],
+        }
+
+    def multi_base_models_to_dict(
+        self, base_models: List[BaseModel], output_str: bool = False
+    ) -> Union[List[Dict[str, Any]], str]:
+        """
+        Convert multiple Pydantic BaseModels to OpenAI tool schemas.
+
+        Each model is converted with ``base_model_to_dict``, in order.
+
+        Args:
+            base_models (List[BaseModel]): List of Pydantic models to convert
+            output_str (bool): Whether to return string format. Defaults to False.
+
+        Returns:
+            List[Dict[str, Any]] or str: One tool schema per model, or
+            that list as a JSON string when ``output_str`` is True
+
+        Raises:
+            ToolValidationError: If base_models validation fails
+            FunctionSchemaError: If schema conversion fails
+
+        Examples:
+            >>> tool = BaseTool()
+            >>> schemas = tool.multi_base_models_to_dict([Model1, Model2])
+        """
+        if base_models is None:
+            raise ToolValidationError(
+                "base_models must be set and be a non-empty list before calling this method"
+            )
+
+        results = [
+            self.base_model_to_dict(model) for model in base_models
+        ]
+
+        if output_str:
+            return json.dumps(results, indent=2)
+
+        return results
+
+    def execute_tool_by_name(
+        self,
+        tool_name: str,
+        response: str,
+    ) -> Any:
+        """
+        Search for a tool by name and execute it with the provided response.
+
+        This method finds a specific tool in the function map and executes it
+        using the provided JSON response string.
+
+        Args:
+            tool_name (str): The name of the tool to execute
+            response (str): JSON response string containing execution parameters
+
+        Returns:
+            Any: The result of executing the tool
+
+        Raises:
+            ToolValidationError: If parameters validation fails
+            ToolNotFoundError: If the tool with the specified name is not found
+
+        Examples:
+            >>> tool = BaseTool(function_map={"add": add_function})
+            >>> result = tool.execute_tool_by_name("add", '{"name": "add", "parameters": {"a": 1, "b": 2}}')
+        """
+        if not tool_name or not isinstance(tool_name, str):
+            raise ToolValidationError(
+                "Tool name must be a non-empty string"
+            )
+
+        if not response or not isinstance(response, str):
+            raise ToolValidationError(
+                "Response must be a non-empty string"
+            )
+
+        if self.function_map is None:
+            raise ToolValidationError(
+                "Function map must be set before executing tools by name"
+            )
+
+        func = self.function_map.get(tool_name)
+
+        if func is None:
+            raise ToolNotFoundError(
+                f"Tool '{tool_name}' not found in function map"
+            )
+
+        return parse_and_execute_json(
+            functions=[func],
+            json_string=response,
+            verbose=self.verbose,
+        )
+
+    def check_str_for_functions_valid(self, output: str) -> bool:
+        """
+        Check if the output is a valid JSON string with a function name that matches the function map.
+
+        This method validates that the output string is properly formatted JSON containing
+        a function call that exists in the current function map.
+
+        Args:
+            output (str): The output string to validate
+
+        Returns:
+            bool: True if the output is valid and the function name matches, False otherwise
+
+        Raises:
+            ToolValidationError: If output parameter validation fails
+
+        Examples:
+            >>> tool = BaseTool(function_map={"add": add_function})
+            >>> is_valid = tool.check_str_for_functions_valid('{"type": "function", "function": {"name": "add"}}')
+        """
+        if not isinstance(output, str):
+            raise ToolValidationError("Output must be a string")
+
+        if self.function_map is None:
+            return False
+
+        try:
+            data = json.loads(output)
+            return (
+                data.get("type") == "function"
+                and data["function"]["name"] in self.function_map
+            )
+        except Exception:
+            return False
+
+    def convert_funcs_into_tools(self) -> None:
+        """
+        Convert all functions in the tools list into OpenAI function calling format.
+
+        This method validates every function in the tools list for documentation
+        and type hints by converting it to an OpenAI schema, then creates a
+        function map for execution.
+
+        Raises:
+            ToolValidationError: If tools is an empty list
+            FunctionSchemaError: If any function lacks documentation or type hints, or fails to convert
+
+        Examples:
+            >>> tool = BaseTool(tools=[func1, func2])
+            >>> tool.convert_funcs_into_tools()
+        """
+        if self.tools is None:
+            self._log_if_verbose(
+                "warning", "No tools provided for conversion"
+            )
+            return
+
+        self.convert_tool_into_openai_schema()
+
+        self.function_map = {
+            tool.__name__: tool for tool in self.tools
+        }
+
+    def convert_tool_into_openai_schema(self) -> dict[str, Any]:
+        """
+        Convert tools into OpenAI function calling schema format.
+
+        This method processes all tools and converts them into a unified OpenAI
+        function calling schema.
+
+        Returns:
+            dict[str, Any]: Combined OpenAI function calling schema
+
+        Raises:
+            ToolValidationError: If tools is None or an empty list
+            FunctionSchemaError: If any tool lacks documentation or type hints, or fails to convert
+
+        Examples:
+            >>> tool = BaseTool(tools=[func1, func2])
+            >>> schema = tool.convert_tool_into_openai_schema()
+        """
+        if self.tools is None:
+            raise ToolValidationError(
+                "Tools must be set before schema conversion"
+            )
+
+        if not isinstance(self.tools, list) or len(self.tools) == 0:
+            raise ToolValidationError(
+                "Tools must be a non-empty list"
+            )
+
+        try:
+            tool_schemas = []
+            failed_tools = []
+
+            for tool in self.tools:
+                try:
+                    self.check_func_if_have_docs(tool)
+                    self.check_func_if_have_type_hints(tool)
+                    tool_schemas.append(
+                        get_openai_function_schema_from_func(tool)
+                    )
+                except Exception as e:
+                    failed_tools.append(
+                        f"{tool.__name__} (conversion error: {e})"
+                    )
+
+            if failed_tools:
+                raise FunctionSchemaError(
+                    f"Failed to convert tools: {', '.join(failed_tools)}"
+                )
+
+            return {
+                "type": "function",
+                "functions": [
+                    schema["function"] for schema in tool_schemas
+                ],
+            }
+
+        except FunctionSchemaError:
+            raise
+        except Exception as e:
+            self._log_if_verbose(
+                "error",
+                f"Unexpected error during schema conversion: {e}",
+            )
+            raise FunctionSchemaError(
+                f"Schema conversion failed: {e}"
+            ) from e
+
+    def check_func_if_have_docs(self, func: callable) -> bool:
+        """
+        Check if a function has proper documentation.
+
+        This method validates that a function has a non-empty docstring,
+        which is required for reliable tool execution.
+
+        Args:
+            func (callable): The function to check
+
+        Returns:
+            bool: True if function has documentation
+
+        Raises:
+            ToolValidationError: If func is not callable
+            ToolDocumentationError: If function lacks documentation
+
+        Examples:
+            >>> def documented_func():
+            ...     '''This function has docs'''
+            ...     pass
+            >>> tool = BaseTool()
+            >>> has_docs = tool.check_func_if_have_docs(documented_func)  # True
+        """
+        if not callable(func):
+            raise ToolValidationError("Input must be callable")
+
+        if not (func.__doc__ or "").strip():
+            raise ToolDocumentationError(
+                f"Function {func.__name__} does not have documentation"
+            )
+        return True
+
+    def check_func_if_have_type_hints(self, func: callable) -> bool:
+        """
+        Check if a function has proper type hints.
+
+        This method validates that a function has type annotations,
+        which are required for reliable tool execution and schema generation.
+
+        Args:
+            func (callable): The function to check
+
+        Returns:
+            bool: True if function has type hints
+
+        Raises:
+            ToolValidationError: If func is not callable
+            ToolTypeHintError: If function lacks type hints
+
+        Examples:
+            >>> def typed_func(x: int) -> str:
+            ...     '''A typed function'''
+            ...     return str(x)
+            >>> tool = BaseTool()
+            >>> has_hints = tool.check_func_if_have_type_hints(typed_func)  # True
+        """
+        if not callable(func):
+            raise ToolValidationError("Input must be callable")
+
+        if not func.__annotations__:
+            raise ToolTypeHintError(
+                f"Function {func.__name__} does not have type hints"
+            )
+        return True
+
+    def find_function_name(
+        self, func_name: str
+    ) -> Optional[callable]:
+        """
+        Find a function by name in the tools list.
+
+        This method searches for a function with the specified name
+        in the current tools list.
+
+        Args:
+            func_name (str): The name of the function to find
+
+        Returns:
+            Optional[callable]: The function if found, None otherwise
+
+        Raises:
+            ToolValidationError: If func_name is invalid or tools is None
+
+        Examples:
+            >>> tool = BaseTool(tools=[my_function])
+            >>> func = tool.find_function_name("my_function")
+        """
+        if not func_name or not isinstance(func_name, str):
+            raise ToolValidationError(
+                "Function name must be a non-empty string"
+            )
+
+        if self.tools is None:
+            raise ToolValidationError(
+                "Tools must be set before searching for functions"
+            )
+
+        for func in self.tools:
+            if func.__name__ == func_name:
+                return func
+        return None
+
+    def multiple_functions_to_dict(
+        self, funcs: list[callable]
+    ) -> list[dict]:
+        """
+        Convert multiple functions to dictionary representations.
+
+        This method converts a list of callable functions to their dictionary
+        representations.
+
+        Args:
+            funcs (list[callable]): List of functions to convert
+
+        Returns:
+            list[dict]: List of dictionary representations
+
+        Raises:
+            ToolValidationError: If funcs validation fails
+            FunctionSchemaError: If any conversion fails
+
+        Examples:
+            >>> tool = BaseTool()
+            >>> func_dicts = tool.multiple_functions_to_dict([func1, func2])
+        """
+        if not isinstance(funcs, list):
+            raise ToolValidationError("Input must be a list")
+
+        if len(funcs) == 0:
+            raise ToolValidationError("Function list cannot be empty")
+
+        for i, func in enumerate(funcs):
+            if not callable(func):
+                raise ToolValidationError(
+                    f"Item at index {i} is not callable"
+                )
+
+        try:
+            return (
+                convert_multiple_functions_to_openai_function_schema(
+                    funcs
+                )
+            )
+        except Exception as e:
+            raise FunctionSchemaError(
+                f"Failed to convert multiple functions: {e}"
+            ) from e
+
+    def execute_function_calls_from_api_response(
+        self,
+        api_response: Union[Dict[str, Any], str, List[Any]],
+        sequential: bool = False,
+        max_workers: int = 4,
+        return_as_string: bool = True,
+    ) -> Union[List[Any], List[str]]:
+        """
+        Automatically detect and execute function calls from OpenAI or Anthropic API responses.
+
+        This method can handle:
+        - OpenAI API responses with tool_calls
+        - Anthropic API responses with tool use (including BaseModel objects)
+        - Direct list of tool call objects (from OpenAI ChatCompletionMessageToolCall or Anthropic BaseModels)
+        - Pydantic BaseModel objects from Anthropic responses
+        - Parallel function execution with concurrent.futures or sequential execution
+        - Multiple function calls in a single response
+
+        Args:
+            api_response (Union[Dict[str, Any], str, List[Any]]): The API response containing function calls
+            sequential (bool): If True, execute functions sequentially. If False, execute in parallel (default)
+            max_workers (int): Maximum number of worker threads for parallel execution (default: 4)
+            return_as_string (bool): If True, return results as formatted strings (default: True)
+
+        Returns:
+            Union[List[Any], List[str]]: List of results from executed functions
+
+        Raises:
+            ToolValidationError: If API response validation fails
+            ToolNotFoundError: If any function is not found
+            ToolExecutionError: If function execution fails
+
+        Examples:
+            >>> # OpenAI API response example
+            >>> openai_response = {
+            ...     "choices": [{"message": {"tool_calls": [...]}}]
+            ... }
+            >>> tool = BaseTool(tools=[weather_function])
+            >>> results = tool.execute_function_calls_from_api_response(openai_response)
+
+            >>> # Direct tool calls list (including BaseModel objects)
+            >>> tool_calls = [ChatCompletionMessageToolCall(...), ...]
+            >>> results = tool.execute_function_calls_from_api_response(tool_calls)
+        """
+        # Handle None API response gracefully by returning empty results
+        if api_response is None:
+            self._log_if_verbose(
+                "warning",
+                "API response is None, returning empty results. This may indicate the LLM did not return a valid response.",
+            )
+            return [] if not return_as_string else []
+
+        # Handle direct list of tool call objects (e.g., from OpenAI ChatCompletionMessageToolCall or Anthropic BaseModels)
+        if isinstance(api_response, list):
+            self._log_if_verbose(
+                "info",
+                "Processing direct list of tool call objects",
+            )
+            function_calls = (
+                self._extract_function_calls_from_tool_call_objects(
+                    api_response
+                )
+            )
+        # Handle single BaseModel object (common with Anthropic responses)
+        elif isinstance(api_response, BaseModel):
+            self._log_if_verbose(
+                "info",
+                "Processing single BaseModel object (likely Anthropic response)",
+            )
+            # Convert BaseModel to dict and process
+            api_response_dict = api_response.model_dump()
+            function_calls = (
+                self._extract_function_calls_from_response(
+                    api_response_dict
+                )
+            )
+        else:
+            # Convert string to dict if needed
+            if isinstance(api_response, str):
+                try:
+                    api_response = json.loads(api_response)
+                except json.JSONDecodeError as e:
+                    self._log_if_verbose(
+                        "error",
+                        f"Failed to parse JSON from API response: {e}. Response: '{api_response[:100]}...'",
+                    )
+                    return []
+
+            if not isinstance(api_response, dict):
+                self._log_if_verbose(
+                    "warning",
+                    f"API response is not a dictionary (type: {type(api_response)}), returning empty list",
+                )
+                return []
+
+            # Extract function calls from dictionary response
+            function_calls = (
+                self._extract_function_calls_from_response(
+                    api_response
+                )
+            )
+
+        if self.function_map is None and self.tools is None:
+            raise ToolValidationError(
+                "Either function_map or tools must be set before executing function calls"
+            )
+
+        try:
+            if not function_calls:
+                self._log_if_verbose(
+                    "warning",
+                    "No function calls found in API response",
+                )
+                return []
+
+            self._log_if_verbose(
+                "info",
+                f"Found {len(function_calls)} function call(s)",
+            )
+
+            # Ensure function_map is available
+            if self.function_map is None and self.tools is not None:
+                self.function_map = {
+                    tool.__name__: tool for tool in self.tools
+                }
+
+            # Execute function calls
+            if sequential:
+                results = self._execute_function_calls_sequential(
+                    function_calls
+                )
+            else:
+                results = self._execute_function_calls_parallel(
+                    function_calls, max_workers
+                )
+
+            # Format results as strings if requested
+            if return_as_string:
+                return self._format_results_as_strings(
+                    results, function_calls
+                )
+            else:
+                return results
+
+        except Exception as e:
+            self._log_if_verbose(
+                "error",
+                f"Failed to execute function calls from API response: {e}",
+            )
+            raise ToolExecutionError(
+                f"Failed to execute function calls from API response: {e}"
+            ) from e
+
+    def _extract_function_calls_from_response(
+        self, response: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """
+        Extract function calls from different API response formats.
+
+        Args:
+            response: API response dictionary
+
+        Returns:
+            List[Dict[str, Any]]: List of standardized function call dictionaries
+        """
+        function_calls = []
+
+        # Try OpenAI format first
+        openai_calls = self._extract_openai_function_calls(response)
+        if openai_calls:
+            function_calls.extend(openai_calls)
+            self._log_if_verbose(
+                "debug",
+                f"Extracted {len(openai_calls)} OpenAI function calls",
+            )
+
+        # Try Anthropic format
+        anthropic_calls = self._extract_anthropic_function_calls(
+            response
+        )
+        if anthropic_calls:
+            function_calls.extend(anthropic_calls)
+            self._log_if_verbose(
+                "debug",
+                f"Extracted {len(anthropic_calls)} Anthropic function calls",
+            )
+
+        # Try generic format (direct function calls)
+        generic_calls = self._extract_generic_function_calls(response)
+        if generic_calls:
+            function_calls.extend(generic_calls)
+            self._log_if_verbose(
+                "debug",
+                f"Extracted {len(generic_calls)} generic function calls",
+            )
+
+        return function_calls
+
+    def _extract_openai_function_calls(
+        self, response: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """Extract function calls from OpenAI API response format."""
+        function_calls = []
+
+        try:
+            # Check if the response itself is a single function call object
+            if (
+                response.get("type") == "function"
+                and "function" in response
+            ):
+                function_info = response.get("function", {})
+                name = function_info.get("name")
+                arguments_str = function_info.get("arguments", "{}")
+
+                if name:
+                    try:
+                        # Parse arguments JSON string
+                        arguments = (
+                            json.loads(arguments_str)
+                            if isinstance(arguments_str, str)
+                            else arguments_str
+                        )
+
+                        function_calls.append(
+                            {
+                                "name": name,
+                                "arguments": arguments,
+                                "id": response.get("id"),
+                                "type": "openai",
+                            }
+                        )
+                    except json.JSONDecodeError as e:
+                        self._log_if_verbose(
+                            "error",
+                            f"Failed to parse arguments for {name}: {e}",
+                        )
+
+            # Check for choices[].message.tool_calls format
+            choices = response.get("choices", [])
+            for choice in choices:
+                message = choice.get("message", {})
+                tool_calls = message.get("tool_calls", [])
+
+                for tool_call in tool_calls:
+                    if tool_call.get("type") == "function":
+                        function_info = tool_call.get("function", {})
+                        name = function_info.get("name")
+                        arguments_str = function_info.get(
+                            "arguments", "{}"
+                        )
+
+                        if name:
+                            try:
+                                # Parse arguments JSON string
+                                arguments = (
+                                    json.loads(arguments_str)
+                                    if isinstance(arguments_str, str)
+                                    else arguments_str
+                                )
+
+                                function_calls.append(
+                                    {
+                                        "name": name,
+                                        "arguments": arguments,
+                                        "id": tool_call.get("id"),
+                                        "type": "openai",
+                                    }
+                                )
+                            except json.JSONDecodeError as e:
+                                self._log_if_verbose(
+                                    "error",
+                                    f"Failed to parse arguments for {name}: {e}",
+                                )
+
+            # Also check for direct tool_calls in response root (array of function calls)
+            if "tool_calls" in response:
+                tool_calls = response["tool_calls"]
+                if isinstance(tool_calls, list):
+                    for tool_call in tool_calls:
+                        if tool_call.get("type") == "function":
+                            function_info = tool_call.get(
+                                "function", {}
+                            )
+                            name = function_info.get("name")
+                            arguments_str = function_info.get(
+                                "arguments", "{}"
+                            )
+
+                            if name:
+                                try:
+                                    arguments = (
+                                        json.loads(arguments_str)
+                                        if isinstance(
+                                            arguments_str, str
+                                        )
+                                        else arguments_str
+                                    )
+
+                                    function_calls.append(
+                                        {
+                                            "name": name,
+                                            "arguments": arguments,
+                                            "id": tool_call.get("id"),
+                                            "type": "openai",
+                                        }
+                                    )
+                                except json.JSONDecodeError as e:
+                                    self._log_if_verbose(
+                                        "error",
+                                        f"Failed to parse arguments for {name}: {e}",
+                                    )
+
+        except Exception as e:
+            self._log_if_verbose(
+                "debug",
+                f"Failed to extract OpenAI function calls: {e}",
+            )
+
+        return function_calls
+
+    def _extract_anthropic_function_calls(
+        self, response: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """Extract function calls from Anthropic API response format."""
+        function_calls = []
+
+        try:
+            # Check for content[].type == "tool_use" format
+            content = response.get("content", [])
+            if isinstance(content, list):
+                for item in content:
+                    if (
+                        isinstance(item, dict)
+                        and item.get("type") == "tool_use"
+                    ):
+                        name = item.get("name")
+                        input_data = item.get("input", {})
+
+                        if name:
+                            function_calls.append(
+                                {
+                                    "name": name,
+                                    "arguments": input_data,
+                                    "id": item.get("id"),
+                                    "type": "anthropic",
+                                }
+                            )
+
+            # Also check for direct tool_use format
+            if response.get("type") == "tool_use":
+                name = response.get("name")
+                input_data = response.get("input", {})
+
+                if name:
+                    function_calls.append(
+                        {
+                            "name": name,
+                            "arguments": input_data,
+                            "id": response.get("id"),
+                            "type": "anthropic",
+                        }
+                    )
+
+            # Check for tool_calls array with Anthropic format (BaseModel converted)
+            if "tool_calls" in response:
+                tool_calls = response["tool_calls"]
+                if isinstance(tool_calls, list):
+                    for tool_call in tool_calls:
+                        # Handle BaseModel objects that have been converted to dict
+                        if isinstance(tool_call, dict):
+                            # Check for Anthropic-style function call
+                            if (
+                                tool_call.get("type") == "tool_use"
+                                or "input" in tool_call
+                            ):
+                                name = tool_call.get("name")
+                                input_data = tool_call.get(
+                                    "input", {}
+                                )
+
+                                if name:
+                                    function_calls.append(
+                                        {
+                                            "name": name,
+                                            "arguments": input_data,
+                                            "id": tool_call.get("id"),
+                                            "type": "anthropic",
+                                        }
+                                    )
+                            # Also check if it has function.name pattern but with input
+                            elif "function" in tool_call:
+                                function_info = tool_call.get(
+                                    "function", {}
+                                )
+                                name = function_info.get("name")
+                                # For Anthropic, prioritize 'input' over 'arguments'
+                                input_data = function_info.get(
+                                    "input"
+                                ) or function_info.get(
+                                    "arguments", {}
+                                )
+
+                                if name:
+                                    function_calls.append(
+                                        {
+                                            "name": name,
+                                            "arguments": input_data,
+                                            "id": tool_call.get("id"),
+                                            "type": "anthropic",
+                                        }
+                                    )
+
+        except Exception as e:
+            self._log_if_verbose(
+                "debug",
+                f"Failed to extract Anthropic function calls: {e}",
+            )
+
+        return function_calls
+
+    def _extract_generic_function_calls(
+        self, response: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """Extract function calls from generic formats."""
+        function_calls = []
+
+        try:
+            # Check if response itself is a function call
+            if "name" in response and (
+                "arguments" in response or "parameters" in response
+            ):
+                name = response.get("name")
+                arguments = response.get("arguments") or response.get(
+                    "parameters", {}
+                )
+
+                if name:
+                    function_calls.append(
+                        {
+                            "name": name,
+                            "arguments": arguments,
+                            "id": response.get("id"),
+                            "type": "generic",
+                        }
+                    )
+
+            # Check for function_calls list
+            if "function_calls" in response:
+                for call in response["function_calls"]:
+                    if isinstance(call, dict) and "name" in call:
+                        name = call.get("name")
+                        arguments = call.get("arguments") or call.get(
+                            "parameters", {}
+                        )
+
+                        if name:
+                            function_calls.append(
+                                {
+                                    "name": name,
+                                    "arguments": arguments,
+                                    "id": call.get("id"),
+                                    "type": "generic",
+                                }
+                            )
+
+        except Exception as e:
+            self._log_if_verbose(
+                "debug",
+                f"Failed to extract generic function calls: {e}",
+            )
+
+        return function_calls
+
+    def _execute_function_calls_sequential(
+        self, function_calls: List[Dict[str, Any]]
+    ) -> List[Any]:
+        """Execute function calls sequentially."""
+        results = []
+
+        for i, call in enumerate(function_calls):
+            try:
+                self._log_if_verbose(
+                    "info",
+                    f"Executing function {call['name']} ({i+1}/{len(function_calls)})",
+                )
+                result = self._execute_single_function_call(call)
+                results.append(result)
+                self._log_if_verbose(
+                    "info", f"Successfully executed {call['name']}"
+                )
+            except Exception as e:
+                self._log_if_verbose(
+                    "error", f"Failed to execute {call['name']}: {e}"
+                )
+                raise ToolExecutionError(
+                    f"Failed to execute function {call['name']}: {e}"
+                ) from e
+
+        return results
+
+    def _execute_function_calls_parallel(
+        self, function_calls: List[Dict[str, Any]], max_workers: int
+    ) -> List[Any]:
+        """Execute function calls in parallel using concurrent.futures ThreadPoolExecutor."""
+        self._log_if_verbose(
+            "info",
+            f"Executing {len(function_calls)} function calls in parallel with {max_workers} workers",
+        )
+
+        results = [None] * len(
+            function_calls
+        )  # Pre-allocate results list to maintain order
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            # Submit all function calls to the executor
+            future_to_index = {}
+            for i, call in enumerate(function_calls):
+                future = executor.submit(
+                    self._execute_single_function_call, call
+                )
+                future_to_index[future] = i
+
+            # Collect results as they complete
+            for future in as_completed(future_to_index):
+                index = future_to_index[future]
+                call = function_calls[index]
+
+                try:
+                    result = future.result()
+                    results[index] = result
+                    self._log_if_verbose(
+                        "info",
+                        f"Successfully executed {call['name']} (index {index})",
+                    )
+                except Exception as e:
+                    self._log_if_verbose(
+                        "error",
+                        f"Failed to execute {call['name']} (index {index}): {e}",
+                    )
+                    raise ToolExecutionError(
+                        f"Failed to execute function {call['name']}: {e}"
+                    ) from e
+
+        return results
+
+    def _execute_single_function_call(
+        self, call: Union[Dict[str, Any], BaseModel]
+    ) -> Any:
+        """Execute a single function call."""
+        if isinstance(call, BaseModel):
+            call = call.model_dump()
+
+        name = call.get("name")
+        arguments = call.get("arguments", {})
+
+        if not name:
+            raise ToolValidationError("Function call missing name")
+
+        # Find the function
+        if self.function_map and name in self.function_map:
+            func = self.function_map[name]
+        elif self.tools:
+            func = self.find_function_name(name)
+            if func is None:
+                raise ToolNotFoundError(
+                    f"Function {name} not found in tools"
+                )
+        else:
+            raise ToolNotFoundError(f"Function {name} not found")
+
+        # Execute the function
+        try:
+            if isinstance(arguments, dict):
+                result = func(**arguments)
+            else:
+                result = func(arguments)
+            return result
+        except Exception as e:
+            raise ToolExecutionError(
+                f"Error executing function {name}: {e}"
+            ) from e
+
+    def _extract_function_calls_from_tool_call_objects(
+        self, tool_calls: List[Any]
+    ) -> List[Dict[str, Any]]:
+        """
+        Extract function calls from a list of tool call objects (e.g., OpenAI ChatCompletionMessageToolCall or Anthropic BaseModels).
+
+        Args:
+            tool_calls: List of tool call objects (can include BaseModel objects)
+
+        Returns:
+            List[Dict[str, Any]]: List of standardized function call dictionaries
+        """
+        function_calls = []
+
+        try:
+            for tool_call in tool_calls:
+                # Handle BaseModel objects (common with Anthropic responses)
+                if isinstance(tool_call, BaseModel):
+                    self._log_if_verbose(
+                        "debug",
+                        "Converting BaseModel tool call to dictionary",
+                    )
+                    tool_call_dict = tool_call.model_dump()
+
+                    # Process the converted dictionary
+                    extracted_calls = (
+                        self._extract_function_calls_from_response(
+                            tool_call_dict
+                        )
+                    )
+                    function_calls.extend(extracted_calls)
+
+                    if (
+                        not extracted_calls
+                        and self._is_direct_function_call(
+                            tool_call_dict
+                        )
+                    ):
+                        function_calls.extend(
+                            self._extract_direct_function_call(
+                                tool_call_dict
+                            )
+                        )
+
+                # Handle OpenAI ChatCompletionMessageToolCall objects
+                elif hasattr(tool_call, "function") and hasattr(
+                    tool_call, "type"
+                ):
+                    if tool_call.type == "function":
+                        function_info = tool_call.function
+                        name = getattr(function_info, "name", None)
+                        arguments_str = getattr(
+                            function_info, "arguments", "{}"
+                        )
+
+                        if name:
+                            try:
+                                # Parse arguments JSON string
+                                arguments = (
+                                    json.loads(arguments_str)
+                                    if isinstance(arguments_str, str)
+                                    else arguments_str
+                                )
+
+                                function_calls.append(
+                                    {
+                                        "name": name,
+                                        "arguments": arguments,
+                                        "id": getattr(
+                                            tool_call, "id", None
+                                        ),
+                                        "type": "openai",
+                                    }
+                                )
+                            except json.JSONDecodeError as e:
+                                self._log_if_verbose(
+                                    "error",
+                                    f"Failed to parse arguments for {name}: {e}",
+                                )
+
+                # Handle dictionary representations of tool calls
+                elif isinstance(tool_call, dict):
+                    if (
+                        tool_call.get("type") == "function"
+                        and "function" in tool_call
+                    ):
+                        function_info = tool_call["function"]
+                        name = function_info.get("name")
+                        arguments_str = function_info.get(
+                            "arguments", "{}"
+                        )
+
+                        if name:
+                            try:
+                                arguments = (
+                                    json.loads(arguments_str)
+                                    if isinstance(arguments_str, str)
+                                    else arguments_str
+                                )
+
+                                function_calls.append(
+                                    {
+                                        "name": name,
+                                        "arguments": arguments,
+                                        "id": tool_call.get("id"),
+                                        "type": "openai",
+                                    }
+                                )
+                            except json.JSONDecodeError as e:
+                                self._log_if_verbose(
+                                    "error",
+                                    f"Failed to parse arguments for {name}: {e}",
+                                )
+
+                    # Also try other dictionary extraction methods
+                    else:
+                        extracted_calls = self._extract_function_calls_from_response(
+                            tool_call
+                        )
+                        function_calls.extend(extracted_calls)
+
+        except Exception as e:
+            self._log_if_verbose(
+                "error",
+                f"Failed to extract function calls from tool call objects: {e}",
+            )
+
+        return function_calls
+
+    def _format_results_as_strings(
+        self, results: List[Any], function_calls: List[Dict[str, Any]]
+    ) -> List[str]:
+        """
+        Format function execution results as formatted strings.
+
+        Args:
+            results: List of function execution results
+            function_calls: List of function call information
+
+        Returns:
+            List[str]: List of formatted result strings
+        """
+        formatted_results = []
+
+        for i, (result, call) in enumerate(
+            zip(results, function_calls)
+        ):
+            function_name = call.get("name", f"function_{i}")
+
+            try:
+                if isinstance(result, str):
+                    formatted_result = f"Function '{function_name}' result:\n{result}"
+                elif isinstance(result, dict):
+                    formatted_result = f"Function '{function_name}' result:\n{json.dumps(result, indent=2, ensure_ascii=False)}"
+                elif isinstance(result, (list, tuple)):
+                    formatted_result = f"Function '{function_name}' result:\n{json.dumps(list(result), indent=2, ensure_ascii=False)}"
+                else:
+                    formatted_result = f"Function '{function_name}' result:\n{str(result)}"
+
+                formatted_results.append(formatted_result)
+
+            except Exception as e:
+                self._log_if_verbose(
+                    "error",
+                    f"Failed to format result for {function_name}: {e}",
+                )
+                formatted_results.append(
+                    f"Function '{function_name}' result: [Error formatting result: {str(e)}]"
+                )
+
+        return formatted_results
+
+    def _is_direct_function_call(self, data: Dict[str, Any]) -> bool:
+        """
+        Check if a dictionary represents a direct function call.
+
+        Args:
+            data: Dictionary to check
+
+        Returns:
+            bool: True if it's a direct function call
+        """
+        return (
+            isinstance(data, dict)
+            and "name" in data
+            and (
+                "arguments" in data
+                or "parameters" in data
+                or "input" in data
+            )
+        )
+
+    def _extract_direct_function_call(
+        self, data: Dict[str, Any]
+    ) -> List[Dict[str, Any]]:
+        """
+        Extract a direct function call from a dictionary.
+
+        Args:
+            data: Dictionary containing function call data
+
+        Returns:
+            List[Dict[str, Any]]: List containing the extracted function call
+        """
+        function_calls = []
+
+        name = data.get("name")
+        if name:
+            # Try different argument key names
+            arguments = (
+                data.get("arguments")
+                or data.get("parameters")
+                or data.get("input")
+                or {}
+            )
+
+            function_calls.append(
+                {
+                    "name": name,
+                    "arguments": arguments,
+                    "id": data.get("id"),
+                    "type": "direct",
+                }
+            )
+
+        return function_calls

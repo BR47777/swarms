@@ -1,248 +1,186 @@
 # Contributing to Swarms
 
-Hi there! Thank you for even being interested in contributing to Swarms.
-As an open source project in a rapidly developing field, we are extremely open
-to contributions, whether they be in the form of new features, improved infra, better documentation, or bug fixes.
+<div align="left">
+  <a href="https://swarms.world">
+    <img src="https://github.com/kyegomez/swarms/blob/master/images/new_logo.png" style="margin: 15px; max-width: 500px" width="50%" alt="Swarms Logo">
+  </a>
+</div>
 
-## 🗺️ Guidelines
+<p align="left">
+  <em>The Enterprise-Grade Production-Ready Multi-Agent Orchestration Framework</em>
+</p>
 
-### 👩‍💻 Contributing Code
+Swarms makes it simple to orchestrate agents to automate real-world work. Contributions of every size are welcome — the fastest way in is a `good first issue`.
 
-To contribute to this project, please follow a ["fork and pull request"](https://docs.github.com/en/get-started/quickstart/contributing-to-projects) workflow.
-Please do not try to push directly to this repo unless you are maintainer.
+| Where to help | What it looks like |
+|---|---|
+| Tests | Cover existing code in `swarms/`, add edge cases and integration tests |
+| Docs | Fix docstrings, add examples to `examples/`, expand `docs/` |
+| Swarm architectures | New multi-agent orchestration methods in `swarms/structs/` |
+| Agents | New or improved specialized agents (finance, medical, code, research) |
+| Cleanup | Delete dead code, remove duplicate implementations, simplify functions |
+| Performance | Faster, cheaper swarm execution |
 
-Please follow the checked-in pull request template when opening pull requests. Note related issues and tag relevant
-maintainers.
+- [Good First Issues](https://github.com/kyegomez/swarms/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22) · [Contributing Board](https://github.com/users/kyegomez/projects/1)
 
-Pull requests cannot land without passing the formatting, linting and testing checks first. See
-[Common Tasks](#-common-tasks) for how to run these checks locally.
+---
 
-It's essential that we maintain great documentation and testing. If you:
-- Fix a bug
-  - Add a relevant unit or integration test when possible. These live in `tests/unit_tests` and `tests/integration_tests`.
-- Make an improvement
-  - Update any affected example notebooks and documentation. These lives in `docs`.
-  - Update unit and integration tests when relevant.
-- Add a feature
-  - Add a demo notebook in `docs/modules`.
-  - Add unit and integration tests.
-
-We're a small, building-oriented team. If there's something you'd like to add or change, opening a pull request is the
-best way to get our attention.
-
-### 🚩GitHub Issues
-
-Our [issues](https://github.com/kyegomez/Swarms/issues) page is kept up to date
-with bugs, improvements, and feature requests. 
-
-There is a taxonomy of labels to help with sorting and discovery of issues of interest. Please use these to help
-organize issues.
-
-If you start working on an issue, please assign it to yourself.
-
-If you are adding an issue, please try to keep it focused on a single, modular bug/improvement/feature.
-If two issues are related, or blocking, please link them rather than combining them.
-
-We will try to keep these issues as up to date as possible, though
-with the rapid rate of develop in this field some may get out of date.
-If you notice this happening, please let us know.
-
-### 🙋Getting Help
-
-Our goal is to have the simplest developer setup possible. Should you experience any difficulty getting setup, please
-contact a maintainer! Not only do we want to help get you unblocked, but we also want to make sure that the process is
-smooth for future contributors.
-
-In a similar vein, we do enforce certain linting, formatting, and documentation standards in the codebase.
-If you are finding these difficult (or even just annoying) to work with, feel free to contact a maintainer for help -
-we do not want these to get in the way of getting good code into the codebase.
-
-## 🚀 Quick Start
-
-> **Note:** You can run this repository locally (which is described below) or in a [development container](https://containers.dev/) (which is described in the [.devcontainer folder](https://github.com/hwchase17/Swarms/tree/master/.devcontainer)).
-
-This project uses [Poetry](https://python-poetry.org/) as a dependency manager. Check out Poetry's [documentation on how to install it](https://python-poetry.org/docs/#installation) on your system before proceeding.
-
-❗Note: If you use `Conda` or `Pyenv` as your environment / package manager, avoid dependency conflicts by doing the following first:
-1. *Before installing Poetry*, create and activate a new Conda env (e.g. `conda create -n Swarms python=3.9`)
-2. Install Poetry (see above)
-3. Tell Poetry to use the virtualenv python environment (`poetry config virtualenvs.prefer-active-python true`)
-4. Continue with the following steps.
-
-To install requirements:
+## Setup
 
 ```bash
-poetry install -E all
+git clone https://github.com/kyegomez/swarms.git
+cd swarms
+pip install -e .          # or: uv pip install -e .
 ```
 
-This will install all requirements for running the package, examples, linting, formatting, tests, and coverage. Note the `-E all` flag will install all optional dependencies necessary for integration testing.
-
-❗Note: If you're running Poetry 1.4.1 and receive a `WheelFileValidationError` for `debugpy` during installation, you can try either downgrading to Poetry 1.4.0 or disabling "modern installation" (`poetry config installer.modern-installation false`) and re-install requirements. See [this `debugpy` issue](https://github.com/microsoft/debugpy/issues/1246) for more details.
-
-Now, you should be able to run the common tasks in the following section. To double check, run `make test`, all tests should pass. If they don't you may need to pip install additional dependencies, such as `numexpr` and `openapi_schema_pydantic`.
-
-## ✅ Common Tasks
-
-Type `make` for a list of common tasks.
-
-### Code Formatting
-
-Formatting for this project is done via a combination of [Black](https://black.readthedocs.io/en/stable/) and [isort](https://pycqa.github.io/isort/).
-
-To run formatting for this project:
+Create a `.env` in the project root:
 
 ```bash
-make format
+OPENAI_API_KEY=""
+ANTHROPIC_API_KEY=""
+GROQ_API_KEY=""
+WORKSPACE_DIR="agent_workspace"
 ```
 
-### Linting
+[Environment setup docs →](https://docs.swarms.world/environment-setup)
 
-Linting for this project is done via a combination of [Black](https://black.readthedocs.io/en/stable/), [isort](https://pycqa.github.io/isort/), [flake8](https://flake8.pycqa.org/en/latest/), and [mypy](http://mypy-lang.org/).
+**Layout**: `swarms/agents/` (agents) · `swarms/structs/` (swarms + workflows) · `swarms/tools/` · `swarms/prompts/` · `swarms/utils/` · `examples/` · `tests/` (mirrors `swarms/`) · `docs/`
 
-To run linting for this project:
+---
+
+## Reporting Issues
+
+Search existing issues first. If it's new, open a [Bug Report](https://github.com/kyegomez/swarms/issues/new?template=bug_report.md) or [Feature Request](https://github.com/kyegomez/swarms/issues/new?template=feature_request.md) with a concise title, steps to reproduce, expected vs. actual behavior, and logs. Label it appropriately.
+
+---
+
+## WARP Git Messages
+
+Every commit message, PR title and issue title in this repository must use the WARP (Warp Speed Protocol) shorthand. This applies to people and to AI agents alike.
+
+```
+[TYPE][Function/FileName][Short Description]
+```
+
+- `TYPE`: what kind of change it is, in capitals, for example `FEAT`, `FIX`, `DOCS`, `REFACTOR`, `TEST`, `CHORE`.
+- `Function/FileName`: the function, class, module or file the change is about.
+- `Short Description`: one line, imperative, saying what changed.
+
+```
+[FIX][Agent._run][Raise AgentLLMError after retry exhaustion]
+[FEAT][MCPDeployer][Serve several agents as separate tools]
+[DOCS][README][Add the MCPDeployer section]
+```
+
+The full specification, with the type list, validation rules and examples, is the [WARP Git Message Skill](https://swarms.world/prompt/32d1e7b4-34da-4035-bc05-d18f8e71a2f1) on the Swarms marketplace. Agents can load it directly; humans can read it.
+
+Issues and PRs that do not follow WARP are triaged after the ones that do, so expect a delay on review and merge if it is not used.
+
+---
+
+## Pull Requests
 
 ```bash
-make lint
+git checkout -b fix/short-description
+# make the change, add a test
+pytest tests/
+git commit -am "[FIX][Y][Fix X]"
+git push origin fix/short-description
 ```
 
-We recognize linting can be annoying - if you do not want to do it, please contact a project maintainer, and they can help you with it. We do not want this to be a blocker for good code getting contributed.
+Then open the PR against `master` with a WARP title, describe the problem it solves, and link the issue (`Fixes #1234`).
 
-### Coverage
+### Keep PRs short and simple
 
-Code coverage (i.e. the amount of code that is covered by unit tests) helps identify areas of the code that are potentially more or less brittle.
+Review capacity is the bottleneck. PR size is the biggest factor in how fast your work merges — a small, obvious PR merges in hours; a large one can sit for weeks.
 
-To get a report of current coverage, run the following:
+**Scope**
 
-```bash
-make coverage
+- One PR, one change: one bug fix, one feature, or one refactor. Find a second problem? Open a second PR.
+- Fewer files is better. **Multi-file PRs take significantly longer to review** — the reviewer has to hold the whole change at once.
+- Split large work into a sequence of small PRs that each stand alone and each leave the codebase working.
+- No drive-by changes: don't mix reformatting, renames, dependency bumps, or unrelated cleanups into a functional PR.
+- Don't reformat files you're editing. Change only the lines you need to; whitespace churn hides the real fix.
+
+**Size**
+
+| Diff | Expectation |
+|---|---|
+| < ~100 lines | Ideal — reviewed quickly |
+| 100–300 lines | Fine if it's one coherent change |
+| > ~300 lines | Slow review, or a request to split |
+| Many unrelated files | Likely asked to split before review |
+
+**Code**
+
+- Smallest change that fixes the problem. Don't rewrite code you happen to be near.
+- Reuse what exists instead of adding a parallel implementation.
+- No speculative abstraction — no options or hooks for cases nobody asked for.
+- No new dependencies unless unavoidable; justify them in the description.
+- Delete dead code rather than deprecating it, in its own PR.
+
+**Before opening**
+
+- [ ] Diff contains only changes related to the stated purpose
+- [ ] No large comment blocks or commented-out code
+- [ ] Test added; `pytest tests/` passes
+- [ ] `black` / `flake8` clean, no unrelated reformatting
+- [ ] Description explains the problem and links the issue
+
+A small, focused PR merges faster than a large one — even when the large one is better work.
+
+---
+
+## Coding Standards
+
+- **Type annotations** on every function and method.
+- **Docstrings** on every public class, function, and method ([Google style](http://google.github.io/styleguide/pyguide.html#38-comments-and-docstrings) or [NumPy](https://numpydoc.readthedocs.io/en/latest/format.html)): description, `Args`, `Returns`, `Raises`.
+- **Tests** for every feature and bug fix, in `tests/` mirroring `swarms/`. Run with `pytest tests/`.
+- **Style**: PEP 8, enforced with `black` and `flake8`. Match the surrounding code.
+- **Docs**: update `docs/` when you change the public API.
+
+### Comments
+
+Write code that explains itself; comment only what it can't.
+
+- **No multi-line comment blocks** — no banners, section dividers, ASCII art, or multi-paragraph explanations. Explanation belongs in the docstring.
+- One short line for a non-obvious decision is the right size.
+- No commented-out code — git history keeps it.
+- Don't restate the code (`# loop over agents` above a `for` loop).
+
+```python
+# Bad — a block that restates the code and goes stale
+# ------------------------------------------------------------
+# This function takes a list of agents and runs each of them
+# against the provided task, collecting the results into a
+# list which is then returned to the caller.
+# ------------------------------------------------------------
+def run_all(agents: List[Agent], task: str) -> List[str]:
+    return [agent.run(task) for agent in agents]
+
+# Good — docstring for the contract, a comment only for the surprise
+def run_all(agents: List[Agent], task: str) -> List[str]:
+    """Run ``task`` on each agent and return their outputs in order."""
+    # Sequential on purpose: agents share a rate-limited client.
+    return [agent.run(task) for agent in agents]
 ```
 
-### Working with Optional Dependencies
+---
 
-Swarms relies heavily on optional dependencies to keep the Swarms package lightweight.
+## Resources
 
-If you're adding a new dependency to Swarms, assume that it will be an optional dependency, and
-that most users won't have it installed.
+| | |
+|---|---|
+| Docs | [docs.swarms.world](https://docs.swarms.world) · [Quickstart](https://docs.swarms.world/quickstart) · [Agent API](https://docs.swarms.world/api/agent) |
+| Examples | [examples/](https://github.com/kyegomez/swarms/tree/master/examples) — [single_agent](https://github.com/kyegomez/swarms/tree/master/examples/single_agent), [multi_agent](https://github.com/kyegomez/swarms/tree/master/examples/multi_agent), [tools](https://github.com/kyegomez/swarms/tree/master/examples/tools) |
+| Architectures | [SequentialWorkflow](https://docs.swarms.world/api/sequential-workflow) · [AgentRearrange](https://docs.swarms.world/api/agent-rearrange) · [MixtureOfAgents](https://docs.swarms.world/api/mixture-of-agents) · [GraphWorkflow](https://docs.swarms.world/api/graph-workflow) · [GroupChat](https://docs.swarms.world/api/group-chat) · [SwarmRouter](https://docs.swarms.world/api/swarm-router) |
+| Community | [Discord](https://discord.gg/EamjgSaEQf) · [Twitter](https://twitter.com/kyegomez) · [LinkedIn](https://www.linkedin.com/company/the-swarm-corporation) · [YouTube](https://www.youtube.com/channel/UC9yXyitkbU_WSy7bd_41SqQ) · [Events](https://lu.ma/swarms_calendar) · [Blog](https://medium.com/@kyeg) |
+| Onboarding | [Book a session with the maintainer](https://cal.com/swarms/swarms-onboarding-session) |
 
-Users that do not have the dependency installed should be able to **import** your code without
-any side effects (no warnings, no errors, no exceptions). 
+Be respectful, give and take feedback openly, and collaborate. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-To introduce the dependency to the pyproject.toml file correctly, please do the following: 
+---
 
-1. Add the dependency to the main group as an optional dependency
-  ```bash
-  poetry add --optional [package_name]
-  ```
-2. Open pyproject.toml and add the dependency to the `extended_testing` extra
-3. Relock the poetry file to update the extra.
-  ```bash
-  poetry lock --no-update
-  ```
-4. Add a unit test that the very least attempts to import the new code. Ideally the unit
-test makes use of lightweight fixtures to test the logic of the code.
-5. Please use the `@pytest.mark.requires(package_name)` decorator for any tests that require the dependency.
+Contributions are licensed under the [Apache License](LICENSE). If you use Swarms in research, cite it via [CITATION.cff](./CITATION.cff).
 
-### Testing
-
-See section about optional dependencies.
-
-#### Unit Tests
-
-Unit tests cover modular logic that does not require calls to outside APIs.
-
-To run unit tests:
-
-```bash
-make test
-```
-
-To run unit tests in Docker:
-
-```bash
-make docker_tests
-```
-
-If you add new logic, please add a unit test.
-
-
-
-#### Integration Tests
-
-Integration tests cover logic that requires making calls to outside APIs (often integration with other services).
-
-**warning** Almost no tests should be integration tests. 
-
-  Tests that require making network connections make it difficult for other
-  developers to test the code.
-
-  Instead favor relying on `responses` library and/or mock.patch to mock
-  requests using small fixtures.
-
-To run integration tests:
-
-```bash
-make integration_tests
-```
-
-If you add support for a new external API, please add a new integration test.
-
-### Adding a Jupyter Notebook
-
-If you are adding a Jupyter notebook example, you'll want to install the optional `dev` dependencies.
-
-To install dev dependencies:
-
-```bash
-poetry install --with dev
-```
-
-Launch a notebook:
-
-```bash
-poetry run jupyter notebook
-```
-
-When you run `poetry install`, the `Swarms` package is installed as editable in the virtualenv, so your new logic can be imported into the notebook.
-
-## Documentation
-
-### Contribute Documentation
-
-Docs are largely autogenerated by [sphinx](https://www.sphinx-doc.org/en/master/) from the code.
-
-For that reason, we ask that you add good documentation to all classes and methods.
-
-Similar to linting, we recognize documentation can be annoying. If you do not want to do it, please contact a project maintainer, and they can help you with it. We do not want this to be a blocker for good code getting contributed.
-
-### Build Documentation Locally
-
-Before building the documentation, it is always a good idea to clean the build directory:
-
-```bash
-make docs_clean
-```
-
-Next, you can run the linkchecker to make sure all links are valid:
-
-```bash
-make docs_linkcheck
-```
-
-Finally, you can build the documentation as outlined below:
-
-```bash
-make docs_build
-```
-
-## 🏭 Release Process
-
-As of now, Swarms has an ad hoc release process: releases are cut with high frequency by
-a developer and published to [PyPI](https://pypi.org/project/Swarms/).
-
-Swarms follows the [semver](https://semver.org/) versioning standard. However, as pre-1.0 software,
-even patch releases may contain [non-backwards-compatible changes](https://semver.org/#spec-item-4).
-
-### 🌟 Recognition
-
-If your contribution has made its way into a release, we will want to give you credit on Twitter (only if you want though)!
-If you have a Twitter account you would like us to mention, please let us know in the PR or in another manner.
+**Happy contributing! 🚀**

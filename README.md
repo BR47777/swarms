@@ -1,285 +1,985 @@
-# Agora
-
-![Agora banner](images/Agora-Banner-blend.png)
-
-[Swarms is brought to you by Agora, the open source AI research organization. Join Agora and Help create swarms and or recieve support to advance Humanity. ](https://discord.gg/qUtxnK2NMf)
-
-# Swarming Language Models (Swarms)
-
-![Swarming banner](images/swarms.png)
-
-[![Share on Twitter](https://img.shields.io/twitter/url/https/twitter.com/cloudposse.svg?style=social&label=Share%20%40kyegomez/swarms)](https://twitter.com/intent/tweet?text=Check%20out%20this%20amazing%20AI%20project:%20&url=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms)
-
-[![Share on Facebook](https://img.shields.io/badge/Share-%20facebook-blue)](https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms)
-
-[![Share on LinkedIn](https://img.shields.io/badge/Share-%20linkedin-blue)](https://www.linkedin.com/shareArticle?mini=true&url=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms&title=&summary=&source=)
+<div align="left">
+  <a href="https://swarms.world">
+    <img src="https://github.com/kyegomez/swarms/blob/master/images/new_logo.png" style="margin: 15px; max-width: 350px" width="70%" alt="Logo">
+  </a>
+</div>
 
 
-Welcome to Swarms - the future of AI, where we leverage the power of autonomous agents to create 'swarms' of Language Models (LLM) that work together, creating a dynamic and interactive AI system.
+<p align="left">
+  <!-- Main Navigation Links -->
+  <a href="https://swarms.ai">Swarms Website</a>
+  <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
+  <a href="https://docs.swarms.world">Documentation</a>
+  <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
+  <a href="https://swarms.world">Swarms Marketplace</a>
+  <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
+  <a href="./README_zh.md">中文</a>
+</p>
 
-## Vision
-In the world of AI and machine learning, individual models have made significant strides in understanding and generating human-like text.
 
-But imagine the possibilities when these models are no longer solitary units, but part of a cooperative and communicative swarm. This is the future we envision.
+<p align="left">
+  <a href="https://pypi.org/project/swarms/" target="_blank">
+    <picture>
+      <source srcset="https://img.shields.io/pypi/v/swarms?style=for-the-badge&color=3670A0" media="(prefers-color-scheme: dark)">
+      <img alt="Version" src="https://img.shields.io/pypi/v/swarms?style=for-the-badge&color=3670A0">
+    </picture>
+  </a>
+  <a href="https://pypi.org/project/swarms/" target="_blank">
+    <picture>
+      <source srcset="https://img.shields.io/pypi/dm/swarms?style=for-the-badge&color=3670A0" media="(prefers-color-scheme: dark)">
+      <img alt="Downloads" src="https://img.shields.io/pypi/dm/swarms?style=for-the-badge&color=3670A0">
+    </picture>
+  </a>
+  <a href="https://twitter.com/swarms_corp/">
+    <picture>
+      <source srcset="https://img.shields.io/badge/Twitter-Follow-1DA1F2?style=for-the-badge&logo=twitter&logoColor=white" media="(prefers-color-scheme: dark)">
+      <img src="https://img.shields.io/badge/Twitter-Follow-1DA1F2?style=for-the-badge&logo=twitter&logoColor=white" alt="Twitter">
+    </picture>
+  </a>
+  <a href="https://discord.gg/EamjgSaEQf">
+    <picture>
+      <source srcset="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" media="(prefers-color-scheme: dark)">
+      <img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
+    </picture>
+  </a>
+</p>
 
-Just as a swarm of bees works together, communicating and coordinating their actions for the betterment of the hive, swarming LLM agents can work together to create richer, more nuanced outputs. 
+## Overview
 
-By harnessing the strengths of individual agents and combining them through a swarming architecture, we can unlock a new level of performance and responsiveness in AI systems. We envision swarms of LLM agents revolutionizing fields like customer support, content creation, research, and much more.
+>
+> Swarms, The Enterprise-Grade Production-Ready Multi-Agent Orchestration Framework 
 
+Build, deploy, and scale high-performance multi-agent systems with Swarms Python, a fast, flexible, and optimized agent framework. Featuring production-ready harnesses for sequential, concurrent, and hierarchical architectures, seamless framework compatibility, and integrations with MCP, x402, and skills.
 
-## Table of Contents
-1. [Installation](#installation)
-2. [Sharing](#sharing)
+## Install
 
-## Installation
-There are 2 methods, one is through `git clone` and the other is by `pip install swarms`. Check out the [document](/DOCUMENTATION.md) for more information on the classes.
-
-# Method1
-* Pip install `python3 -m pip install swarms`
-
-* Create new python file and unleash superintelligence
-
-```python
-
-from swarms import Swarms
-
-# Retrieve your API key from the environment or replace with your actual key
-api_key = "sksdsds"
-
-# Initialize Swarms with your API key
-swarm = Swarms(openai_api_key=api_key)
-
-# Define an objective
-objective = """
-Please develop and serve a simple community web service. 
-People can signup, login, post, comment. 
-Post and comment should be visible at once. 
-I want it to have neumorphism-style. 
-The ports you can use are 4500 and 6500.
-"""
-
-# Run Swarms
-swarm.run_swarms(objective)
-```
-
-# Method2
-Download via Github, and install requirements
 ```bash
-git clone https://github.com/kyegomez/swarms.git
-cd swarms
-pip install -r requirements.txt
+# pip
+$ pip3 install -U swarms
+
+# uv (recommended): https://github.com/astral-sh/uv
+$ uv pip install swarms
+
+# poetry
+$ poetry add swarms
 ```
 
-# Method 3
-Simple example by:
+### From source
 
-* `git cloning https://github.com/kyegomez/swarms.git`
+```bash
+# Clone the repository
+$ git clone https://github.com/kyegomez/swarms.git
+$ cd swarms
+$ pip install -r requirements.txt
+```
 
-* `cd swarms`
+### Faster model calls and graphs with `swarms[fast]`
 
-* `python3 -m pip install -r requirements.txt`
+`swarms[fast]` adds two optional speedups:
 
-* `python3 example.py`
+- [RouteHub](https://github.com/The-Swarm-Corporation/RouteHub) for faster model calls through a drop-in LLM gateway. No code changes needed. To switch back to litellm, set `SWARMS_LLM_BACKEND=litellm`.
+- [rustworkx](https://github.com/Qiskit/rustworkx), a graph library written in Rust, for faster `GraphWorkflow` graphs. Turn it on with `GraphWorkflow(backend="rustworkx")`.
 
-* or create a new file:
+```bash
+$ pip3 install -U "swarms[fast]"
+```
+
+
+### Using Docker
+
+The official image, [`swarmscorp/swarms`](https://hub.docker.com/r/swarmscorp/swarms) on Docker Hub, has swarms and its CLI installed on Python 3.13, for `linux/amd64` and `linux/arm64`.
+
+```bash
+# Pull the image
+$ docker pull swarmscorp/swarms:latest
+
+# Run a script from the current directory, passing your API key from the shell
+$ docker run --rm -e OPENAI_API_KEY -v "$PWD:/app" swarmscorp/swarms python agent.py
+
+# Open a Python shell with swarms installed
+$ docker run -it --rm -e OPENAI_API_KEY swarmscorp/swarms
+```
+
+To build the image yourself, run `docker build -t swarms .` from the repository root.
+
+---
+
+## Environment Configuration
+
+[Learn more about the environment configuration here](https://docs.swarms.world/environment-setup)
+
+```
+OPENAI_API_KEY=""
+WORKSPACE_DIR="agent_workspace"
+ANTHROPIC_API_KEY=""
+GROQ_API_KEY=""
+SWARMS_TELEMETRY_ON
+```
+
+
+### BazAI Enterprise Intelligence and Trust Control Plane
+
+BazAI is the control plane for autonomous agent execution. Swarms, LangGraph,
+and OpenAI Agents SDK remain replaceable execution engines. BazAI decides
+which context may be used, which model and provider may receive it, whether
+tools are allowed, and whether a result is verified.
+
+| Capability | Implementation |
+|---|---|
+| Agent execution | LangGraph vertical slice, Swarms workflows, OpenAI Agents SDK |
+| Runtime integrations | Google ADK 2.16 through a native Nebius model adapter |
+| External connectors | Waku MCP, GoModel gateway, Redis, Milvus, Agent Autoloop |
+| Identity and tenant scope | Required `X-Tenant-ID` and `X-Agent-ID` headers |
+| Context assembly | Deduplication, provenance, classification, and token budgets |
+| Policy routing | Deterministic T0-T3 data tiers and approved provider routes |
+| Portable memory | Optional Agentic GraphRAG MCP retrieval |
+| Decision intelligence | Nebius `GLM-5.4` primary, Gemini Decision 1 fallback |
+| Model routing | Configured gateway with Nebius fallback for approved public routes |
+| Agent approvals | Pending approval records and risk-based execution gates |
+| Verification | Deterministic route, tool, output, approval, secret, and decision checks |
+| Interoperability | A2A agent discovery/execution and synchronous legacy ACP |
+
+The Agent Paradise integration workspace is a separate, module-based area of
+the BazAI UI. Each connector has its own credential fields. Credentials are
+held in browser memory, sent only with that connector's request, and are not
+stored in local storage.
+
+Google ADK 2.16 uses the Nebius key entered specifically for the ADK connector.
+Its native ADK `BaseLlm` adapter calls Nebius's OpenAI-compatible chat API and
+supports text and function tools, ADK retry settings, session creation, and
+usage metrics. It does not use LiteLLM or require a Gemini key. The separate
+Gemini Decision 1 fallback remains optional for calibrated decision
+intelligence.
+
+The other modules connect Waku via MCP, send chat requests to GoModel, access
+tenant/agent-namespaced Redis state, search or insert scoped Milvus vectors,
+and emit events or trigger rules in Agent Autoloop. A connector run requires
+the registered agent's `integration:<name>:execute` permission.
+
+#### Nebius Provider Setup
+
+Set Nebius credentials in `bazai_agent/.env`:
+
+```bash
+NEBIUS_API_KEY=
+NEBIUS_BASE_URL=https://api.tokenfactory.us-north1.nebius.com/v1/
+NEBIUS_MODEL=zai-org/GLM-5.4
+```
+
+BazAI uses the OpenAI-compatible Nebius client:
 
 ```python
-from swarms.swarms import Swarms
+import os
+from openai import OpenAI
 
-# Retrieve your API key from the environment or replace with your actual key
-api_key = "sksdsds"
-
-# Initialize Swarms with your API key
-swarm = Swarms(openai_api_key=api_key)
-
-# Define an objective
-objective = """
-Please develop and serve a simple community web service. 
-People can signup, login, post, comment. 
-Post and comment should be visible at once. 
-I want it to have neumorphism-style. 
-The ports you can use are 4500 and 6500.
-"""
-
-# Run Swarms
-swarm.run_swarms(objective)
+client = OpenAI(
+    base_url=os.getenv("NEBIUS_BASE_URL"),
+    api_key=os.environ["NEBIUS_API_KEY"],
+)
+response = client.chat.completions.create(
+    model="zai-org/GLM-5.4",
+    messages=[
+        {"role": "system", "content": "Answer accurately."},
+        {"role": "user", "content": "Explain the architecture."},
+    ],
+)
 ```
 
-This will create and execute a task to write a summary about the latest news on quantum computing. The result will be the summary of the news.
+Nebius is an approved provider for public T0 workload fallback. BazAI does
+not send T2 confidential or T3 restricted context to Nebius without a specific
+approved private-route configuration.
+
+#### Start BazAI
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .
+pip install -r bazai_agent/requirements.txt
+cp bazai_agent/.env.example bazai_agent/.env
+python -m uvicorn bazai_agent.app:app --host 0.0.0.0 --port 8000
+```
+
+Build and serve the Google A2UI workspace:
+
+```bash
+cd bazai_agent/ui
+npm ci
+npm run build
+cd ../..
+python -m uvicorn bazai_agent.app:app --host 0.0.0.0 --port 8000
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) for the governed
+agent workspace. It displays the execution route, decision signal,
+verification checks, approval status, usage, latency, and cost for each run.
+For frontend development, keep the API running on port 8000 and start
+`npm run dev` from `bazai_agent/ui`; Vite proxies API requests to FastAPI.
+If the frontend has not been built, the server retains the legacy task page.
+Open `/docs` for the versioned FastAPI OpenAPI specification.
+
+#### Core Control-Plane APIs
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/context/assemble` | Assemble tenant-authorized, deduplicated context |
+| `POST /v1/context/search` | Search framework-independent memory |
+| `POST /v1/models/route` | Select an approved provider route |
+| `POST /v1/models/generate` | Invoke the replaceable LLM gateway |
+| `POST /v1/decisions/evaluate` | Run a narrow calibrated yes/no decision |
+| `POST /v1/providers/validate` | Validate UI-supplied OpenAI and Nebius keys |
+| `POST /v1/workflows/langgraph/run` | Run the governed LangGraph vertical slice |
+| `GET /v1/integrations` | List integration adapters and health |
+| `POST /v1/integrations/scenarios/run` | Run an authorized connector scenario |
+| `GET /v1/integrations/audit` | Read recent sanitized integration records |
+| `POST /v1/agents/register` | Register an agent and tool allowlist |
+| `POST /v1/approvals/request` | Create a human approval request |
+| `GET /v1/approvals/{approval_id}` | Retrieve approval status |
+| `GET /v1/usage/{request_id}` | Retrieve correlated usage evidence |
+| `GET /v1/ui/surface` | Return the Google A2UI agent-workspace definition |
+| `GET /v1/health` | Check control-plane health |
+
+Control-plane calls require:
+
+```text
+X-Tenant-ID: tenant-a
+X-Agent-ID: agent-a
+Authorization: Bearer <BAZAI_CONTROL_API_KEY>
+```
+
+The control API key is enforced when `BAZAI_CONTROL_API_KEY` is configured.
+The Model Providers page accepts OpenAI and Nebius keys, validates them through
+their model-list endpoints, and keeps them in browser memory only. For each
+run, the selected key is sent to the control plane in a request header; with
+OpenAI selected, a validated Nebius key may be used for T0 fallback. Deploy
+the UI and API over HTTPS. Server environment variables remain supported.
+The UI requires successful validation for the selected provider before it
+enables an agent run. T1-T3 requests continue to use an approved enterprise
+or private gateway rather than these direct public-provider keys.
+
+Optional configuration:
+
+| Variable | Purpose |
+|---|---|
+| `BAZAI_CONTROL_API_KEY` | Authenticate control-plane calls |
+| `BAZAI_LLM_GATEWAY_URL` | OpenAI-compatible primary LLM gateway |
+| `BAZAI_LLM_GATEWAY_API_KEY` | Credential for that gateway |
+| `BAZAI_FAST_MODEL` | Fast public-model identifier |
+| `BAZAI_REASONING_MODEL` | Reasoning public-model identifier |
+| `BAZAI_OPENAI_FAST_MODEL` | OpenAI fast model, default `gpt-4.1-mini` |
+| `BAZAI_OPENAI_REASONING_MODEL` | OpenAI reasoning model, default `gpt-4.1` |
+| `BAZAI_GRAPHRAG_MCP_URL` | Agentic GraphRAG MCP server |
+| `BAZAI_GRAPHRAG_API_KEY` | Optional GraphRAG MCP bearer credential |
+| `GEMINI_API_KEY` | Optional Gemini Decision 1 fallback; not used by ADK |
+| `BAZAI_DECISION_MODEL` | Gemini decision model, default `gemini-decision-1` |
+| `NEBIUS_API_KEY` | Nebius server credential |
+| `NEBIUS_BASE_URL` | Nebius OpenAI-compatible endpoint |
+| `NEBIUS_MODEL` | Nebius model, default `zai-org/GLM-5.4` |
+| `BAZAI_WAKU_MCP_URL` | Optional Waku MCP endpoint |
+| `BAZAI_WAKU_API_KEY` | Optional server-side Waku credential |
+| `REDIS_URL` | Optional Redis connection URL |
+| `REDIS_KEY_PREFIX` | Redis namespace prefix |
+| `MILVUS_URI` | Optional Milvus endpoint |
+| `MILVUS_TOKEN` | Optional server-side Milvus credential |
+| `MILVUS_COLLECTION` | Milvus collection name |
+| `BAZAI_AGENT_AUTOLOOP_URL` | Optional Agent Autoloop hub URL |
+| `BAZAI_AGENT_AUTOLOOP_API_KEY` | Optional server-side Agent Autoloop credential |
+
+For architecture details, execution flow, security boundaries, and the
+framework comparison, read [BazAI Architecture](docs/bazai-architecture.md)
+and [How BazAI Works](docs/bazai-explanation.md). The integration history is
+tracked in [the BazAI changelog](bazai_agent/CHANGELOG.md); coding guidance is
+in [SKILL.md](SKILL.md).
 
 
-## Share with your Friends
+### Your First Agent
 
-Share on Twitter: [![Share on Twitter](https://img.shields.io/twitter/url?style=social&url=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms)](https://twitter.com/intent/tweet?text=Check%20out%20Swarms%20-%20the%20future%20of%20AI%20%23swarms%20%23AI&url=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms)
+An **Agent** is the fundamental building block of a swarm: an autonomous entity powered by an LLM + Tools + Memory. [Learn more Here](https://docs.swarms.world/api/agent)
 
-Share on Facebook: [![Share on Facebook](https://img.shields.io/badge/-Share%20on%20Facebook-blue)](https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms)
+```python
+from swarms import Agent
 
-Share on LinkedIn: [![Share on LinkedIn](https://img.shields.io/badge/-Share%20on%20LinkedIn-blue)](https://www.linkedin.com/shareArticle?mini=true&url=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms&title=Swarms%20-%20the%20future%20of%20AI&summary=Check%20out%20Swarms%2C%20the%20future%20of%20AI%20where%20swarms%20of%20Language%20Models%20work%20together%20to%20create%20dynamic%20and%20interactive%20AI%20systems.&source=)
+# Initialize a new agent
+agent = Agent(
+    model_name="gpt-5.4", # Specify the LLM
+    max_loops="auto",              # Set the number of interactions
+    interactive=True,         # Enable interactive mode for real-time feedback
+    temperature=None,
+)
 
-Share on Reddit: [![Share on Reddit](https://img.shields.io/badge/-Share%20on%20Reddit-orange)](https://www.reddit.com/submit?url=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms&title=Swarms%20-%20the%20future%20of%20AI)
+# Run the agent with a task
+agent.run("What are the key benefits of using a multi-agent system?")
+```
 
-Share on Hacker News: [![Share on Hacker News](https://img.shields.io/badge/-Share%20on%20Hacker%20News-orange)](https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms&t=Swarms%20-%20the%20future%20of%20AI)
+### Autonomous Agent with `max_loops="auto"`
 
-Share on Pinterest: [![Share on Pinterest](https://img.shields.io/badge/-Share%20on%20Pinterest-red)](https://pinterest.com/pin/create/button/?url=https%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms&media=https%3A%2F%2Fexample.com%2Fimage.jpg&description=Swarms%20-%20the%20future%20of%20AI)
+Setting `max_loops="auto"` lets the agent decide for itself when the task is complete. It keeps reasoning and acting until it reaches a stopping condition, rather than halting after a fixed number of iterations. This is the recommended mode for open-ended, multi-step tasks where the number of steps isn't known in advance.
 
-Share on WhatsApp: [![Share on WhatsApp](https://img.shields.io/badge/-Share%20on%20WhatsApp-green)](https://api.whatsapp.com/send?text=Check%20out%20Swarms%20-%20the%20future%20of%20AI%20%23swarms%20%23AI%0A%0Ahttps%3A%2F%2Fgithub.com%2Fkyegomez%2Fswarms)
+```python
+from swarms import Agent
 
-## Contribute
-We're always looking for contributors to help us improve and expand this project. If you're interested, please check out our [Contributing Guidelines](./CONTRIBUTING.md).
+agent = Agent(
+    agent_name="Autonomous-Research-Agent",
+    agent_description="An autonomous agent that conducts multi-step research independently.",
+    system_prompt=(
+        "You are an autonomous research agent. Break down complex tasks into steps, "
+        "execute each step thoroughly, and signal completion only when the full task is done."
+    ),
+    model_name="gpt-5.4",
+    max_loops="auto",       # Agent decides when it's done; no fixed iteration cap
+    autosave=True,
+    verbose=True,
+)
 
-Thank you for being a part of our project!
+# The agent will keep looping (planning, executing, and reflecting) until it
+# determines the task is fully complete.
+result = agent.run(
+    "Research the current state of quantum computing, identify the top three "
+    "hardware approaches, and summarize the key challenges each faces."
+)
+print(result)
+```
+
+Use `max_loops="auto"` for open-ended research, iterative refinement, or any task where the number of steps depends on intermediate results. Use a fixed `max_loops` value for latency- or cost-sensitive production pipelines and tasks with a well-defined number of steps.
+
+## MCP Integration
+
+Set `mcp_url` or `mcp_urls` and an agent picks up tools from one or more [MCP](https://modelcontextprotocol.io) servers. Public servers such as [DeepWiki](https://mcp.deepwiki.com/mcp) work out of the box.
+
+```python
+from swarms import Agent
+
+agent = Agent(
+    agent_name="MCP-Agent",
+    model_name="claude-sonnet-5",
+    mcp_url="https://mcp.deepwiki.com/mcp",
+    max_loops=1,
+    temperature=None,
+    max_tokens=16_000,
+    reasoning_effort=None,
+)
+
+print(
+    agent.run(
+        "Use your tools to explain what the kyegomez/swarms repository does."
+    )
+)
+```
+
+### Serve an Agent as an MCP Server
+
+The reverse direction works too. `MCPDeployer` turns any agent, or any swarm, into an MCP server that other agents and MCP hosts can call, with an auth layer in front of it. Each target becomes one tool; pass a list or a dict to serve several from one server. [See the MCPDeployer examples](examples/mcp/mcp_deployer/)
+
+```python
+from swarms import Agent, MCPDeployer
+
+researcher = Agent(
+    agent_name="Researcher",
+    agent_description="Answers research questions with a short summary.",
+    model_name="gpt-5.4",
+    max_loops=1,
+)
+
+# Serves http://127.0.0.1:8000/mcp as the tool "researcher".
+MCPDeployer(researcher, api_keys=["sk-local-dev"], port=8000).run()
+```
+
+Any other agent can then use it by pointing at the URL with the key:
+
+```python
+from swarms import Agent
+from swarms.schemas.mcp_schemas import MCPConnection
+
+client = Agent(
+    agent_name="Client",
+    model_name="gpt-5.4",
+    mcp_url=MCPConnection(url="http://127.0.0.1:8000/mcp", api_key="sk-local-dev"),
+    max_loops=2,
+)
+client.run("Use the researcher tool to summarise the state of solid-state batteries.")
+```
+
+### Your First Swarm: Multi-Agent Collaboration
+
+A **Swarm** is multiple agents working together. This example chains a researcher and a writer to produce a blog post. [Learn More About SequentialWorkflow](https://docs.swarms.world/api/sequential-workflow)
+
+```python
+from swarms import Agent, SequentialWorkflow
+
+# Agent 1: The Researcher
+researcher = Agent(
+    agent_name="Researcher",
+    system_prompt="Your job is to research the provided topic and provide a detailed summary.",
+    model_name="gpt-5.4",
+)
+
+# Agent 2: The Writer
+writer = Agent(
+    agent_name="Writer",
+    system_prompt="Your job is to take the research summary and write a beautiful, engaging blog post about it.",
+    model_name="gpt-5.4",
+)
+
+# Create a sequential workflow where the researcher's output feeds into the writer's input
+workflow = SequentialWorkflow(agents=[researcher, writer])
+
+# Run the workflow on a task
+final_post = workflow.run("The history and future of artificial intelligence")
+print(final_post)
+
+```
+
+-----
+
+## Available Multi-Agent Architectures
+
+`swarms` provides a variety of powerful, pre-built multi-agent architectures enabling you to orchestrate agents in various ways. Choose the right structure for your specific problem to build efficient and reliable production systems.
+
+| **Architecture** | **Description** | **Best For** |
+|---|---|---|
+| **[SequentialWorkflow](https://docs.swarms.world/api/sequential-workflow)** | Agents execute tasks in a linear chain; the output of one agent becomes the input for the next. | Step-by-step processes such as data transformation pipelines and report generation. |
+| **[ConcurrentWorkflow](https://docs.swarms.world/api/concurrent-workflow)** | Agents run tasks simultaneously for maximum efficiency. | High-throughput tasks such as batch processing and parallel data analysis. |
+| **[AgentRearrange](https://docs.swarms.world/api/agent-rearrange)** | Dynamically maps complex relationships (e.g., `a -> b, c`) between agents. | Flexible and adaptive workflows, task distribution, and dynamic routing. |
+| **[GraphWorkflow](https://docs.swarms.world/api/graph-workflow)** | Orchestrates agents as nodes in a Directed Acyclic Graph (DAG). | Complex projects with intricate dependencies, such as software builds. |
+| **[MixtureOfAgents (MoA)](https://docs.swarms.world/api/mixture-of-agents)** | Utilizes multiple expert agents in parallel and synthesizes their outputs. | Complex problem-solving and achieving state-of-the-art performance through collaboration. |
+| **[GroupChat](https://docs.swarms.world/api/group-chat)** | Agents collaborate and make decisions through a conversational interface. | Real-time collaborative decision-making, negotiations, and brainstorming. |
+| **[ForestSwarm](https://docs.swarms.world/api/forest-swarm)** | Dynamically selects the most suitable agent or tree of agents for a given task. | Task routing, optimizing for expertise, and complex decision-making trees. |
+| **[HierarchicalSwarm](https://docs.swarms.world/api/hierarchical-swarm)** | Orchestrates agents with a director who creates plans and distributes tasks to specialized worker agents. | Complex project management, team coordination, and hierarchical decision-making with feedback loops. |
+| **[HeavySwarm](https://docs.swarms.world/api/heavy-swarm)** | Implements a five-phase workflow with specialized agents (Research, Analysis, Alternatives, Verification) for comprehensive task analysis. | Complex research and analysis tasks, financial analysis, strategic planning, and comprehensive reporting. |
+| **[SwarmRouter](https://docs.swarms.world/api/swarm-router)** | A universal orchestrator that provides a single interface to run any type of swarm with dynamic selection. | Simplifying complex workflows, switching between swarm strategies, and unified multi-agent management. |
+
+Learn more about all of the 60+ Multi-Agent Structures we have available [here](https://docs.swarms.world)
+
+-----
+
+### SequentialWorkflow
+
+A `SequentialWorkflow` runs agents in a strict order, with each agent building on the previous one's output. Use it for processes with clear, ordered steps that depend on each other.
+
+```python
+from swarms import Agent, SequentialWorkflow
+
+researcher = Agent(
+    agent_name="Researcher",
+    system_prompt="Your job is to research the provided topic and provide a detailed summary.",
+    model_name="gpt-5.4",
+)
+
+writer = Agent(
+    agent_name="Writer",
+    system_prompt="Your job is to take the research summary and write a beautiful, engaging blog post about it.",
+    model_name="gpt-5.4",
+)
+
+workflow = SequentialWorkflow(agents=[researcher, writer])
+
+final_post = workflow.run("The history and future of artificial intelligence")
+print(final_post)
+```
+
+-----
 
 
-# Open Source Roadmap
+### ConcurrentWorkflow
 
-Here is the detailed roadmap of our priorities and planned features for the near term:
+A `ConcurrentWorkflow` runs multiple agents on the same task in parallel. It cuts execution time for high-throughput work where agents don't depend on each other.
 
-## TODO
+```python
+from swarms import Agent, ConcurrentWorkflow
 
-* Fix all errors to working prototype
+market_analyst = Agent(
+    agent_name="Market-Analyst",
+    system_prompt="Analyze market trends and provide insights on the given topic.",
+    model_name="gpt-5.4",
+    max_loops=1,
+)
 
-* Create a tool that creates other tools with access to write code, debug, and an architectural argent that creates the architecture and then another agent that creates the code[Architecter(with code examples), code generator (with access to writing code and terminalrools)] -- The Compiler?
+financial_analyst = Agent(
+    agent_name="Financial-Analyst", 
+    system_prompt="Provide financial analysis and recommendations on the given topic.",
+    model_name="gpt-5.4",
+    max_loops=1,
+)
 
-* Create a screenshot tool that takes a screen shot and then passes it to a worker multi-modal agent for visual context.
+risk_analyst = Agent(
+    agent_name="Risk-Analyst",
+    system_prompt="Assess risks and provide risk management strategies for the given topic.",
+    model_name="gpt-5.4", 
+    max_loops=1,
+)
 
-* API endroute in FASTAPI
+concurrent_workflow = ConcurrentWorkflow(
+    agents=[market_analyst, financial_analyst, risk_analyst],
+    max_loops=1,
+)
 
-* Develop Conversational UI with Gradio
+results = concurrent_workflow.run(
+    "Analyze the potential impact of AI technology on the healthcare industry"
+)
 
-* Integrate omni agent as a worker tool
+print(results)
+```
+
+---
+
+### AgentRearrange
+
+Inspired by `einsum`, `AgentRearrange` defines relationships between agents with a simple string syntax, where `->` runs agents in sequence and `,` runs them in parallel. Use it to mix sequential and parallel steps in any combination. [Learn more](https://docs.swarms.world/api/agent-rearrange)
+
+```python
+from swarms import Agent, AgentRearrange
+
+researcher = Agent(agent_name="researcher", model_name="gpt-5.4")
+writer = Agent(agent_name="writer", model_name="gpt-5.4")
+editor = Agent(agent_name="editor", model_name="gpt-5.4")
+
+flow = "researcher -> writer, editor"
+
+rearrange_system = AgentRearrange(
+    agents=[researcher, writer, editor],
+    flow=flow,
+)
+
+outputs = rearrange_system.run("Analyze the impact of AI on modern cinema.")
+print(outputs)
+```
 
 
-1. **Multi-Agent Debate Integration**: Integrate multi-agent debate frameworks ([Multi Agent debate](https://github.com/Skytliang/Multi-Agents-Debate) and [Multi agent2 debate](https://github.com/composable-models/llm_multiagent_debate)) to improve decision-making.
+### GraphWorkflow
 
-2. **Meta Prompting Integration**: Include meta prompting across all worker agents to guide their actions.
+`GraphWorkflow` runs agents as nodes in a Directed Acyclic Graph (DAG), where each edge is a dependency and independent branches run in parallel. Use it for fan-out / fan-in, diamond patterns, or any structure that isn't a simple line or parallel batch. [Learn more about GraphWorkflow](https://docs.swarms.world/api/graph-workflow)
 
-3. **Swarms Class**: Create a main swarms class `swarms('Increase sales by 40$', workers=4)` for managing and coordinating multiple worker nodes.
+```python
+from swarms import Agent, GraphWorkflow
 
-4. **Integration of Additional Tools**: Integrate [Jarvis](https://github.com/microsoft/JARVIS) as worker nodes, add text to speech and text to script tools ([whisper x](https://github.com/kyegomez/youtubeURL-to-text)), and integrate Hugging Face agents and other external tools.
+researcher = Agent(agent_name="Researcher", system_prompt="Research the topic and list the key findings.", model_name="gpt-5.4")
+writer = Agent(agent_name="Writer", system_prompt="Write a clear article from the research.", model_name="gpt-5.4")
+reviewer = Agent(agent_name="Reviewer", system_prompt="Review the article for accuracy and clarity.", model_name="gpt-5.4")
 
-5. **Task Completion and Evaluation Logic**: Include task completion logic with meta prompting, and evaluate task completion on a scale from 0.0 to 1.0.
+workflow = GraphWorkflow()
+workflow.add_nodes([researcher, writer, reviewer])
+workflow.add_edge(researcher, writer)
+workflow.add_edge(writer, reviewer)
 
-7. **Ocean Integration**: Use the [Ocean](https://github.com/kyegomez/Ocean) vector database as the main embedding database for all the agents, both boss and worker.
+print(workflow.run("Write a short article on the rise of small language models."))
+```
 
-8. **Improved Communication**: Develop a universal vector database that is only used when a task is completed in this format `[TASK][COMPLETED]`.
+----
 
-9. **Testing and Evaluation**: Create unit tests, benchmarks, and evaluations for performance monitoring and continuous improvement.
+### SwarmRouter: The Universal Swarm Orchestrator
 
-10. **Worker Swarm Class**: Create a class for self-scaling worker swarms. If they need help, they can spawn an entirely new worker and more workers if needed.
+`SwarmRouter` gives you a single interface to run any type of swarm. Change `swarm_type` (for example to `"ConcurrentWorkflow"` or `"HierarchicalSwarm"`) to run the same agents with a different strategy. [Read the full documentation](https://docs.swarms.world/api/swarm-router)
+
+```python
+from swarms import Agent, SwarmRouter
+
+writer = Agent(agent_name="Writer", system_prompt="You are a creative writer.", model_name="gpt-5.4")
+editor = Agent(agent_name="Editor", system_prompt="You are an expert editor for stories.", model_name="gpt-5.4")
+
+router = SwarmRouter(
+    agents=[writer, editor],
+    swarm_type="SequentialWorkflow",
+)
+
+print(router.run("Write a short story about a robot who discovers music."))
+```
+
+-------
+
+### AutoSwarmBuilder: Autonomous Agent Generation
+
+`AutoSwarmBuilder` generates specialized agents, their prompts, and their workflow from a description of your task. Use it for rapid prototyping or to build a team without configuring each agent by hand. [Learn more about AutoSwarmBuilder](https://docs.swarms.world/api/auto-swarm-builder)
+
+```python
+from swarms import AutoSwarmBuilder
+import json
+
+swarm = AutoSwarmBuilder(
+    name="My Swarm",
+    description="A swarm of agents",
+    verbose=True,
+    max_loops=1,
+    return_agents=True,
+    model_name="gpt-5.4",
+)
+
+result = swarm.run(
+    task="Create an accounting team to analyze crypto transactions, "
+         "there must be 5 agents in the team with extremely extensive prompts. "
+         "Make the prompts extremely detailed and specific and long and comprehensive. "
+         "Make sure to include all the details of the task in the prompts."
+)
+
+print(json.dumps(result, indent=4))
+```
+
+-------
+
+### MixtureOfAgents (MoA)
+
+`MixtureOfAgents` sends a task to multiple expert agents in parallel. An aggregator agent then synthesizes their outputs into one final answer. [Learn more here](https://docs.swarms.world/examples/mixture-of-agents-example)
+
+```python
+from swarms import Agent, MixtureOfAgents
+
+financial_analyst = Agent(agent_name="FinancialAnalyst", system_prompt="Analyze financial data.", model_name="gpt-5.4")
+market_analyst = Agent(agent_name="MarketAnalyst", system_prompt="Analyze market trends.", model_name="gpt-5.4")
+risk_analyst = Agent(agent_name="RiskAnalyst", system_prompt="Analyze investment risks.", model_name="gpt-5.4")
+
+aggregator = Agent(
+    agent_name="InvestmentAdvisor",
+    system_prompt="Synthesize the financial, market, and risk analyses to provide a final investment recommendation.",
+    model_name="gpt-5.4"
+)
+
+moa_swarm = MixtureOfAgents(
+    agents=[financial_analyst, market_analyst, risk_analyst],
+    aggregator_agent=aggregator,
+)
+
+recommendation = moa_swarm.run("Should we invest in NVIDIA stock right now?")
+print(recommendation)
+```
+
+----
+
+### GroupChat
+
+In `GroupChat`, every agent bids each turn with a score for how much it wants to speak, and the highest bidder above `threshold` posts its reply. The chat ends when no agent clears `threshold` or `max_loops` messages have been posted, and every agent must carry `RESPOND_TOOL` so it can bid.
+
+```python
+from swarms import Agent, GroupChat, RESPOND_TOOL
+
+tech_optimist = Agent(
+    agent_name="TechOptimist",
+    system_prompt="Argue for the benefits of AI in society.",
+    model_name="gpt-5.4",
+    max_loops=1,
+    persistent_memory=False,
+    tools_list_dictionary=[RESPOND_TOOL],
+)
+tech_critic = Agent(
+    agent_name="TechCritic",
+    system_prompt="Argue against the unchecked advancement of AI.",
+    model_name="gpt-5.4",
+    max_loops=1,
+    persistent_memory=False,
+    tools_list_dictionary=[RESPOND_TOOL],
+)
+
+chat = GroupChat(
+    agents=[tech_optimist, tech_critic],
+    max_loops=10,
+    threshold=0.5,
+)
+
+result = chat.run("Let's discuss the societal impact of artificial intelligence.")
+print(result)
+```
+
+----
+
+### HierarchicalSwarm
+
+In a `HierarchicalSwarm`, a director agent creates a plan and assigns tasks to specialized worker agents. The director then reviews their results and can issue new orders over several loops.
+
+```python
+from swarms import Agent, HierarchicalSwarm
+
+content_strategist = Agent(
+    agent_name="Content-Strategist",
+    system_prompt="You are a senior content strategist. Develop comprehensive content strategies, editorial calendars, and content roadmaps.",
+    model_name="gpt-5.4"
+)
+
+creative_director = Agent(
+    agent_name="Creative-Director", 
+    system_prompt="You are a creative director. Develop compelling advertising concepts, visual directions, and campaign creativity.",
+    model_name="gpt-5.4"
+)
+
+seo_specialist = Agent(
+    agent_name="SEO-Specialist",
+    system_prompt="You are an SEO expert. Conduct keyword research, optimize content, and develop organic growth strategies.",
+    model_name="gpt-5.4"
+)
+
+brand_strategist = Agent(
+    agent_name="Brand-Strategist",
+    system_prompt="You are a brand strategist. Develop brand positioning, identity systems, and market differentiation strategies.",
+    model_name="gpt-5.4"
+)
+
+marketing_swarm = HierarchicalSwarm(
+    name="Marketing-Team-Swarm",
+    description="A comprehensive marketing team with specialized agents coordinated by a director",
+    agents=[content_strategist, creative_director, seo_specialist, brand_strategist],
+    max_loops=2,
+    verbose=True
+)
+
+result = marketing_swarm.run(
+    "Develop a comprehensive marketing strategy for a new SaaS product launch. "
+    "The product is a project management tool targeting small to medium businesses. "
+    "Coordinate the team to create content strategy, creative campaigns, SEO optimization, "
+    "and brand positioning that work together cohesively."
+)
+
+print(result)
+```
+
+---
+
+### HeavySwarm
+
+Inspired by Grok Heavy, `HeavySwarm` generates questions about a task, runs specialized research, analysis, alternatives, and verification agents in parallel, and synthesizes their findings. The example below uses `exa_search` from `swarms-tools` (`pip install swarms-tools`). [Learn more about HeavySwarm](https://docs.swarms.world/api/heavy-swarm)
+
+```python
+from swarms import HeavySwarm
+
+from swarms_tools import exa_search
+
+swarm = HeavySwarm(
+    name="Gold ETF Research Team",
+    description="A team of agents that research the best gold ETFs",
+    worker_model_name="claude-sonnet-4-20250514",
+    show_dashboard=True,
+    question_agent_model_name="gpt-5.4",
+    loops_per_agent=1,
+    agent_prints_on=False,
+    worker_tools=[exa_search],
+    random_loops_per_agent=True,
+)
+
+prompt = (
+    "Find the best 3 gold ETFs. For each ETF, provide the ticker symbol, "
+    "full name, current price, expense ratio, assets under management, and "
+    "a brief explanation of why it is considered among the best. Present the information "
+    "in a clear, structured format suitable for investors. Scrape the data from the web. "
+)
+
+out = swarm.run(prompt)
+print(out)
+```
+
+---
+
+### Social Algorithms
+
+**Social Algorithms** let you define custom communication patterns between agents. You pass a callable that decides which agent talks to which, and in what order. [Learn more about Social Algorithms](https://docs.swarms.world/api/social-algorithms)
+
+```python
+from swarms import Agent, SocialAlgorithms
+
+def research_analysis_synthesis_algorithm(agents, task, **kwargs):
+    research_result = agents[0].run(f"Research: {task}")
+    analysis = agents[1].run(f"Analyze this research: {research_result}")
+    synthesis = agents[2].run(f"Synthesize: {research_result} + {analysis}")
+    return {
+        "research": research_result,
+        "analysis": analysis,
+        "synthesis": synthesis
+    }
+
+researcher = Agent(
+  agent_name="Researcher",
+  agent_description="Expert in comprehensive research and information gathering.",
+  model_name="gpt-5.4"
+)
+analyst = Agent(
+  agent_name="Analyst",
+  agent_description="Specialist in analyzing and interpreting data.",
+  model_name="gpt-5.4"
+)
+synthesizer = Agent(
+  agent_name="Synthesizer",
+  agent_description="Focused on synthesizing and integrating research insights.",
+  model_name="gpt-5.4"
+)
+
+social_alg = SocialAlgorithms(
+    name="Research-Analysis-Synthesis",
+    agents=[researcher, analyst, synthesizer],
+    social_algorithm=research_analysis_synthesis_algorithm,
+    verbose=True
+)
+
+result = social_alg.run("The impact of AI on healthcare")
+print(result.final_outputs)
+```
+
+---
 
 ## Documentation
 
-1. **Examples**: Create extensive and useful examples for a variety of use cases.
+The full documentation lives at **[docs.swarms.world](https://docs.swarms.world)**. Below are the resources most useful when building with Swarms, both for humans and for AI coding assistants.
 
-2. **README**: Update the README to include the examples and usage instructions.
+| Resource | Link | What it's for |
+|---|---|---|
+| **Main documentation** | [docs.swarms.world](https://docs.swarms.world) | Guides, API reference, tutorials |
+| **`llms.txt` (LLM-ingestible docs)** | [docs.swarms.world/llms.txt](https://docs.swarms.world/llms.txt) | A single, machine-readable index of the entire documentation, formatted for LLMs and AI IDEs (Cursor, Claude Code, etc.) to consume in one fetch |
+| **Docs MCP server** | `https://docs.swarms.world/mcp` | A [Model Context Protocol](https://modelcontextprotocol.io) server that lets an assistant search and read the current docs. See [Using Swarms with AI Coding Assistants](#using-swarms-with-ai-coding-assistants) |
+| **MCP integration guide** | [docs.swarms.world/integrations/mcp](https://docs.swarms.world/integrations/mcp) | How to connect a Swarms `Agent` to any MCP server, auto-discover its tools, and call them from a swarm |
+| **API reference** | [docs.swarms.world/api](https://docs.swarms.world/api) | Per-class reference for `Agent`, `SequentialWorkflow`, `ConcurrentWorkflow`, `AgentRearrange`, `GraphWorkflow`, `SwarmRouter`, and every multi-agent architecture |
+| **Environment setup** | [docs.swarms.world/environment-setup](https://docs.swarms.world/environment-setup) | API keys, model providers, and configuration options |
 
+> **Tip for AI coding assistants:** point your tool (Claude Code, Cursor, Windsurf, Continue, etc.) at `https://docs.swarms.world/llms.txt`. It will pull the entire docs index in one shot and write idiomatic Swarms code without per-question lookups.
 
-# Mid-Long term
-Here are some potential middle-to-long-term improvements to consider for this project:
+---
 
-1. **Modular Design**: Aim to design a more modular and scalable framework, making it easy for developers to plug-and-play various components.
+## Using Swarms with AI Coding Assistants
 
-2. **Interactive User Interface**: Develop a more interactive, user-friendly GUI that allows users to interact with the system without needing to understand the underlying code.
+The repo ships with [`AGENTS.md`](./AGENTS.md) and [`CLAUDE.md`](./CLAUDE.md), guides that teach AI coding assistants (Claude Code, Cursor, Codex, Copilot and others) how to build with Swarms: the `Agent` primitive, every multi-agent architecture, tools, streaming, memory and MCP.
 
-3. **Advanced Error Handling**: Implement advanced error handling and debugging capabilities to make it easier for developers to diagnose and fix issues.
+Copy `CLAUDE.md` (or symlink it as `AGENTS.md` / `.cursorrules`) into any project that uses `swarms`, and your assistant will write idiomatic Swarms code from the start.
 
-4. **Optimized Resource Utilization**: Improve the efficiency of resource use, aiming to reduce memory consumption and improve speed without sacrificing accuracy.
+Two hosted MCP servers give an assistant live Swarms context instead of training data that may predate a rename:
 
-5. **Collaborative Learning**: Integrate more sophisticated techniques for collaborative learning among the swarm, allowing them to share knowledge and learn from each other's successes and failures.
+| Server | URL | Key | What it does |
+|---|---|---|---|
+| Docs | `https://docs.swarms.world/mcp` | none | Searches and reads the current documentation |
+| Marketplace | `https://swarms.world/mcp` | Swarms API key for calls | Searches, reads and publishes agents, prompts and tools on [swarms.world](https://swarms.world) |
 
-6. **Autonomous Self-Improvement**: Implement mechanisms that allow the swarm to autonomously learn from its past experiences and improve its performance over time.
+The whole documentation is also available as plain text at [docs.swarms.world/llms.txt](https://docs.swarms.world/llms.txt) (an index) and [docs.swarms.world/llms-full.txt](https://docs.swarms.world/llms-full.txt) (every page).
 
-7. **Security Enhancements**: Include robust security measures to protect sensitive data and prevent unauthorized access.
+Claude Code:
 
-8. **Privacy-Preserving Techniques**: Consider incorporating privacy-preserving techniques such as differential privacy to ensure the confidentiality of user data.
+```bash
+claude mcp add --transport http swarms-docs https://docs.swarms.world/mcp
+claude mcp add --transport http swarms-marketplace https://swarms.world/mcp \
+  --header "Authorization: Bearer $SWARMS_API_KEY"
+```
 
-9. **Support for More Languages**: Expand language support to allow the system to cater to a more global audience.
+Cursor, in `.cursor/mcp.json`:
 
-10. **Robustness and Resilience**: Improve the system's robustness and resilience, ensuring that it can operate effectively even in the face of hardware or software failures.
+```json
+{
+  "mcpServers": {
+    "swarms-docs": { "url": "https://docs.swarms.world/mcp" },
+    "swarms-marketplace": {
+      "url": "https://swarms.world/mcp",
+      "headers": { "Authorization": "Bearer ${env:SWARMS_API_KEY}" }
+    }
+  }
+}
+```
 
-11. **Continual Learning**: Implement continual learning techniques to allow the system to adapt and evolve as new data comes in.
+---
 
-12. **More Contextual Understanding**: Enhance the system's capability to understand context better, making it more effective in handling real-world, complex tasks.
+## Features
 
-13. **Dynamic Task Prioritization**: Develop advanced algorithms for dynamic task prioritization, ensuring that the most important tasks are addressed first.
+Swarms delivers a comprehensive, enterprise-grade multi-agent infrastructure platform designed for production-scale deployments and seamless integration with existing systems. [Learn more about the swarms feature set here](https://docs.swarms.world/community/features)
 
-14. **Expanding the Swarm's Skills**: Train the swarm on a wider range of tasks, gradually expanding their skill set and problem-solving capabilities.
-
-15. **Real-World Deployment**: Test and refine the system in real-world settings, learning from these experiences to further improve and adapt the system. 
-
-Remember, these are potential improvements. It's important to revisit your priorities regularly and adjust them based on project needs, feedback, and learning from both successes and failures.
-
-## Optimization Priorities
-
-1. **Reliability**: Increase the reliability of the swarm - obtaining the desired output with a basic and un-detailed input.
-
-2. **Speed**: Reduce the time it takes for the swarm to accomplish tasks by improving the communication layer, critiquing, and self-alignment with meta prompting.
-
-3. **Scalability**: Ensure that the system is asynchronous, concurrent, and self-healing to support scalability.
-
-Our goal is to continuously improve Swarms by following this roadmap, while also being adaptable to new needs and opportunities as they arise.
-
-
-# Bounty Program
-
-Our bounty program is an exciting opportunity for contributors to help us build the future of Swarms. By participating, you can earn rewards while contributing to a project that aims to revolutionize digital activity.
-
-Here's how it works:
-
-1. **Check out our Roadmap**: We've shared our roadmap detailing our short and long-term goals. These are the areas where we're seeking contributions.
-
-2. **Pick a Task**: Choose a task from the roadmap that aligns with your skills and interests. If you're unsure, you can reach out to our team for guidance.
-
-3. **Get to Work**: Once you've chosen a task, start working on it. Remember, quality is key. We're looking for contributions that truly make a difference.
-
-4. **Submit your Contribution**: Once your work is complete, submit it for review. We'll evaluate your contribution based on its quality, relevance, and the value it brings to Swarms.
-
-5. **Earn Rewards**: If your contribution is approved, you'll earn a bounty. The amount of the bounty depends on the complexity of the task, the quality of your work, and the value it brings to Swarms.
-
-## The Three Phases of Our Bounty Program
-
-### Phase 1: Building the Foundation
-In the first phase, our focus is on building the basic infrastructure of Swarms. This includes developing key components like the Swarms class, integrating essential tools, and establishing task completion and evaluation logic. We'll also start developing our testing and evaluation framework during this phase. If you're interested in foundational work and have a knack for building robust, scalable systems, this phase is for you.
-
-### Phase 2: Optimizing the System
-In the second phase, we'll focus on optimizng Swarms by integrating more advanced features, improving the system's efficiency, and refining our testing and evaluation framework. This phase involves more complex tasks, so if you enjoy tackling challenging problems and contributing to the development of innovative features, this is the phase for you.
-
-### Phase 3: Towards Super-Intelligence
-The third phase of our bounty program is the most exciting - this is where we aim to achieve super-intelligence. In this phase, we'll be working on improving the swarm's capabilities, expanding its skills, and fine-tuning the system based on real-world testing and feedback. If you're excited about the future of AI and want to contribute to a project that could potentially transform the digital world, this is the phase for you.
-
-Remember, our roadmap is a guide, and we encourage you to bring your own ideas and creativity to the table. We believe that every contribution, no matter how small, can make a difference. So join us on this exciting journey and help us create the future of Swarms.
-
-<!-- **To participate in our bounty program, visit the [Swarms Bounty Program Page](https://swarms.ai/bounty).** Let's build the future together! -->
+| Category | Features | Benefits |
+|----------|----------|-----------|
+| **Enterprise Architecture** | • Production-Ready Infrastructure<br>• High Availability Systems<br>• Modular Microservices Design<br>• Comprehensive Observability<br>• Backwards Compatibility | • 99.9%+ Uptime Guarantee<br>• Reduced Operational Overhead<br>• Seamless Legacy Integration<br>• Enhanced System Monitoring<br>• Risk-Free Migration Path |
+| **Multi-Agent Orchestration** | • Hierarchical Agent Swarms<br>• Parallel Processing Pipelines<br>• Sequential Workflow Orchestration<br>• Graph-Based Agent Networks<br>• Dynamic Agent Composition<br>• Agent Registry Management | • Complex Business Process Automation<br>• Scalable Task Distribution<br>• Flexible Workflow Adaptation<br>• Optimized Resource Utilization<br>• Centralized Agent Governance<br>• Enterprise-Grade Agent Lifecycle Management |
+| **Enterprise Integration** | • Multi-Model Provider Support<br>• Custom Agent Development Framework<br>• Extensive Enterprise Tool Library<br>• Multiple Memory Systems<br>• Backwards Compatibility with LangChain, AutoGen, CrewAI<br>• Standardized API Interfaces | • Vendor-Agnostic Architecture<br>• Custom Solution Development<br>• Extended Functionality Integration<br>• Enhanced Knowledge Management<br>• Seamless Framework Migration<br>• Reduced Integration Complexity |
+| **Enterprise Scalability** | • Concurrent Multi-Agent Processing<br>• Intelligent Resource Management<br>• Load Balancing & Auto-Scaling<br>• Horizontal Scaling Capabilities<br>• Performance Optimization<br>• Capacity Planning Tools | • High-Throughput Processing<br>• Cost-Effective Resource Utilization<br>• Elastic Scaling Based On Demand<br>• Linear Performance Scaling<br>• Optimized Response Times<br>• Predictable Growth Planning |
+| **Developer Experience** | • Intuitive Enterprise API<br>• Comprehensive Documentation<br>• Active Enterprise Community<br>• CLI & SDK Tools<br>• IDE Integration Support<br>• Code Generation Templates | • Accelerated Development Cycles<br>• Reduced Learning Curve<br>• Expert Community Support<br>• Rapid Deployment Capabilities<br>• Enhanced Developer Productivity<br>• Standardized Development Patterns |
 
 
+## Supported Protocols & Integrations
 
-# Inspiration
+Swarms seamlessly integrates with industry-standard protocols and open specifications, unlocking powerful capabilities for tool integration, payment processing, distributed agent orchestration, and model interoperability.
 
-
-* [🐪CAMEL🐪](https://twitter.com/hwchase17/status/1645834030519296000)
-* [MultiAgent](https://github.com/rumpfmax/Multi-GPT/blob/master/multigpt/multi_agent_manager.py)
-* [AutoGPT](https://github.com/Significant-Gravitas/Auto-GPT)
-
-* [SuperAGI]()
-* [AgentForge](https://github.com/DataBassGit/AgentForge)
-* [Voyager](https://github.com/MineDojo/Voyager)
-
-
-* [Gorilla: Large Language Model Connected with Massive APIs](https://arxiv.org/abs/2305.15334)
-* [LLM powered agents](https://lilianweng.github.io/posts/2023-06-23-agent/)
+| Protocol | Description | Documentation |
+|----------|-------------|---------------|
+| **[MCP (Model Context Protocol)](https://docs.swarms.world/integrations/mcp)** | Standardized protocol for AI agents to interact with external tools and services through MCP servers. Enables dynamic tool discovery and execution. | [MCP Integration Guide](https://docs.swarms.world/integrations/mcp) |
+| **[A2A (Agent2Agent)](https://a2a-protocol.org)** | Open protocol for agents built on different frameworks to discover and call each other. `A2AServer` serves any agent or swarm with a public agent card and a `SendMessage` endpoint, and `A2AClient` calls any remote A2A 1.0 agent. | [A2A Examples](examples/a2a/) |
+| **[X402](https://docs.swarms.world/examples/integrations/x402-payment)** | Cryptocurrency payment protocol for API endpoints. Enables monetization of agents with pay-per-use models. | [X402 Quickstart](https://docs.swarms.world/examples/integrations/x402-payment) |
+| **[Swarms Marketplace](https://swarms.world)** | Platform for discovering and sharing production-ready prompts, agents, and tools. Enables automatic prompt loading from the marketplace and publishing your own prompts directly from code. | [Marketplace Tutorial](https://docs.swarms.world/integrations/marketplace) |
+| **[Open Responses](https://www.openresponses.org/)** | Open-source specification and ecosystem for multi-provider, interoperable LLM interfaces based on the OpenAI Responses API. Provides a unified schema and tooling for calling language models, streaming results, and composing agentic workflows, independent of provider. | [Open Responses Website](https://www.openresponses.org/) |
+| **[Agent Skills](https://docs.swarms.world/agents/agent-skills)** | Lightweight, markdown-based format for defining modular, reusable agent capabilities introduced by Anthropic. Enables specialization of agents without modifying code by loading skill definitions from simple SKILL.md files. | [Agent Skills Documentation](https://docs.swarms.world/agents/agent-skills) |
 
 
-## Agent System Overview
-In a LLM-powered autonomous agent system, LLM functions as the agent’s brain, complemented by several key components:
+---
 
-* Planning Subgoal and decomposition: The agent breaks down large tasks into smaller, manageable subgoals, enabling efficient handling of complex tasks.
-Reflection and refinement: The agent can do self-criticism and self-reflection over past actions, learn from mistakes and refine them for future steps, thereby improving the quality of final results.
+## Examples
 
-* Memory Short-term memory: I would consider all the in-context learning (See Prompt Engineering) as utilizing short-term memory of the model to learn.
-Long-term memory: This provides the agent with the capability to retain and recall (infinite) information over extended periods, often by leveraging an external vector store and fast retrieval.
+Explore comprehensive examples and tutorials to learn how to use Swarms effectively [HERE](examples/README.md)
 
-* Tool use
-The agent learns to call external APIs for extra information that is missing from the model weights (often hard to change after pre-training), including current information, code execution capability, access to proprietary information sources and more.
+---
 
-* Communication -> How reliable and fast is the communication between each indivual agent.
+## Contribute to Swarms
 
+Swarms is an open-source, community-driven framework aiming to accelerate a fully autonomous world by providing robust infrastructure for deploying and orchestrating millions of agents. By contributing, you can help advance multi-agent AI, collaborate with passionate peers, shape the agent economy, and enhance your expertise. 
+
+Learn more about how you can make a meaningful impact in our [Contributor's Guide](https://docs.swarms.world/community/contributing).
+
+### How to Contribute
+
+We've made it easy to start contributing. Here's how you can help:
+
+1. **Find an Issue to Tackle:** The best way to begin is by visiting our [**contributing project board**](https://github.com/users/kyegomez/projects/1). Look for issues tagged with `good first issue`; these are specifically selected for new contributors.
+
+2. **Report a Bug or Request a Feature:** Have a new idea or found something that isn't working right? We'd love to hear from you. Please [**file a Bug Report or Feature Request**](https://github.com/kyegomez/swarms/issues) on our GitHub Issues page.
+
+3. **Understand Our Workflow and Standards:** Before submitting your work, please review our complete [**Contribution Guidelines**](https://github.com/kyegomez/swarms/blob/master/CONTRIBUTING.md). To help maintain code quality, we also encourage you to read our guide on [**Code Cleanliness**](https://docs.swarms.world/community/contributing-to-docs).
+
+4. **Join the Discussion:** To participate in roadmap discussions and connect with other developers, join our community on [**Discord**](https://discord.gg/EamjgSaEQf).
+
+5. **Use WARP for Every Commit, PR and Issue:** All contributors, people and AI agents alike, must write commit messages, PR titles and issue titles in the WARP (Warp Speed Protocol) shorthand: `[TYPE][Function/FileName][Short Description]`, for example `[FIX][Agent._run][Raise AgentLLMError after retry exhaustion]`. The full spec is the [**WARP Git Message Skill**](https://swarms.world/prompt/32d1e7b4-34da-4035-bc05-d18f8e71a2f1). Issues and PRs that skip WARP are triaged after the ones that use it, so expect a delay without it.
+
+### Thank You to Our Contributors
+
+Thank you for contributing to swarms. Your work is extremely appreciated and recognized.
+
+<a href="https://github.com/kyegomez/swarms/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=kyegomez/swarms" />
+</a>
+
+
+## Join Swarms
+
+Our mission is to build and scale collective superintelligence (CSI). We believe that multi-agent collaboration at scale will be vastly more intelligent than AGI and ASI. We’re actively recruiting talented individuals across multiple roles to accelerate this vision. Join our team to help build, maintain, and scale the Swarms Python package, Swarms Marketplace, and our growing suite of products.
+
+- **Check Open roles:** [swarms.ai/hiring](https://swarms.ai/hiring)
+
+- **Get in touch:** email [kye@swarms.world](mailto:kye@swarms.world) to learn more
+
+
+## Join the Discord
+
+Join thousands of agent builders and AI engineers in the **[Swarms Discord](https://discord.gg/EamjgSaEQf)** for technical support, project showcases, collaboration, and the latest swarms ecosystem updates.
+
+[Join the Swarms Discord →](https://discord.gg/EamjgSaEQf)
+
+-----
+
+## Join the Swarms Community!
+
+Join our community of agent engineers and researchers for technical support, cutting-edge updates, and exclusive access to world-class agent engineering insights!
+
+| Platform | Description | Link |
+|----------|-------------|------|
+| Documentation | Official documentation and guides | [docs.swarms.world](https://docs.swarms.world) |
+| Blog | Latest updates and technical articles | [Medium](https://medium.com/@kyeg) |
+| Discord | Live chat and community support | [Join Discord](https://discord.gg/EamjgSaEQf) |
+| Twitter | Latest news and announcements | [@swarms_corp](https://twitter.com/swarms_corp) |
+| LinkedIn | Professional network and updates | [The Swarm Corporation](https://www.linkedin.com/company/the-swarm-corporation) |
+| YouTube | Tutorials and demos | [Swarms Channel](https://www.youtube.com/channel/UC9yXyitkbU_WSy7bd_41SqQ) |
+| Events | Join our community events | [Sign up here](https://lu.ma/swarms_calendar) |
+| Onboarding Session | Get onboarded with Kye Gomez, creator and lead maintainer of Swarms | [Book Session](https://cal.com/swarms/swarms-onboarding-session) |
+
+------
+
+## Citation
+
+If you use **swarms** in your research, please cite the project by referencing the metadata in [CITATION.cff](./CITATION.cff).
+
+```bibtex
+@misc{SWARMS_2022,
+  author  = {Kye Gomez and Pliny and Zack Bradshaw and Ilumn and Harshal and the Swarms Community},
+  title   = {{Swarms: Production-Grade Multi-Agent Infrastructure Platform}},
+  year    = {2022},
+  howpublished = {\url{https://github.com/kyegomez/swarms}},
+  note    = {Documentation available at \url{https://docs.swarms.world}},
+  version = {latest}
+```
+
+---
+
+# License
+
+Swarms is licensed under the Apache License 2.0. [Learn more here](./LICENSE)
