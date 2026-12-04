@@ -598,3 +598,157 @@ def test_langgraph_endpoint_requires_gateway(monkeypatch) -> None:
     )
 
     assert response.status_code == 503
+
+
+def test_rbac_authorization_is_tenant_scoped(monkeypatch) -> None:
+    """Grant only registered permissions inside the matching tenant."""
+    monkeypatch.delenv(
+        "BAZAI_CONTROL_API_KEY",
+        raising=False,
+    )
+    registration = client.post(
+        "/v1/agents/register",
+        headers=HEADERS,
+        json={
+            "agent_id": "agent-a",
+            "role": "analyst",
+            "allowed_tools": ["search_memory"],
+            "permissions": ["memory:read"],
+        },
+    )
+    assert registration.status_code == 200
+
+    granted = client.post(
+        "/v1/agents/authorize",
+        headers=HEADERS,
+        json={
+            "permission": "memory:read",
+            "resource": "tenant/tenant-a/private/report.md",
+        },
+    )
+    assert granted.status_code == 200
+    assert granted.json()["approved"] is True
+
+    denied = client.post(
+        "/v1/agents/authorize",
+        headers=HEADERS,
+        json={
+            "permission": "memory:write",
+            "resource": "tenant/tenant-a/private/report.md",
+        },
+    )
+    assert denied.status_code == 200
+    assert denied.json()["approved"] is False
+
+
+def test_integration_keys_are_forwarded_per_request_only(
+    monkeypatch,
+) -> None:
+    """Forward connector keys in request context, never the response."""
+    monkeypatch.delenv(
+        "BAZAI_CONTROL_API_KEY",
+        raising=False,
+    )
+    registration = client.post(
+        "/v1/agents/register",
+        headers=HEADERS,
+        json={
+            "agent_id": "agent-a",
+            "role": "connector-operator",
+            "permissions": ["integration:waku-memory:execute"],
+        },
+    )
+    assert registration.status_code == 200
+
+    captured: dict[str, object] = {}
+
+    from bazai_agent.integrations import ScenarioResult
+
+    def fake_execute(request):
+        captured.update(request.context["credentials"])
+        return ScenarioResult(
+            scenario=request.scenario,
+            success=True,
+            output={"connected": True},
+            execution_seconds=0.01,
+        )
+
+    monkeypatch.setattr(
+        app_module.integration_manager,
+        "execute_scenario",
+        fake_execute,
+    )
+    response = client.post(
+        "/v1/integrations/scenarios/run",
+        headers={
+            **HEADERS,
+            "X-Waku-Api-Key": "waku-ui-secret",
+            "X-Waku-Url": "https://waku.example/mcp",
+        },
+        json={
+            "scenario": "waku-memory",
+            "task": "Find the deployment notes.",
+            "context": {"operation": "search"},
+        },
+    )
+
+    assert response.status_code == 200
+    assert captured == {
+        "waku_api_key": "waku-ui-secret",
+        "waku_url": "https://waku.example/mcp",
+    }
+    assert "waku-ui-secret" not in response.text
+
+
+def test_adk_receives_nebius_key_per_request_only(
+    monkeypatch,
+) -> None:
+    """Forward the Nebius connector key without exposing it."""
+    monkeypatch.delenv(
+        "BAZAI_CONTROL_API_KEY",
+        raising=False,
+    )
+    registration = client.post(
+        "/v1/agents/register",
+        headers=HEADERS,
+        json={
+            "agent_id": "agent-a",
+            "role": "connector-operator",
+            "permissions": ["integration:google-adk:execute"],
+        },
+    )
+    assert registration.status_code == 200
+
+    captured: dict[str, object] = {}
+    from bazai_agent.integrations import ScenarioResult
+
+    def fake_execute(request):
+        captured.update(request.context["credentials"])
+        return ScenarioResult(
+            scenario=request.scenario,
+            success=True,
+            output={"connected": True},
+            execution_seconds=0.01,
+        )
+
+    monkeypatch.setattr(
+        app_module.integration_manager,
+        "execute_scenario",
+        fake_execute,
+    )
+    response = client.post(
+        "/v1/integrations/scenarios/run",
+        headers={
+            **HEADERS,
+            "X-Nebius-Api-Key": "nebius-ui-secret",
+        },
+        json={
+            "scenario": "google-adk",
+            "task": "Run an ADK task.",
+            "context": {},
+        },
+    )
+
+    assert response.status_code == 200
+    assert captured == {"nebius_api_key": "nebius-ui-secret"}
+    assert "nebius-ui-secret" not in response.text

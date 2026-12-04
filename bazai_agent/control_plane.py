@@ -84,6 +84,7 @@ class AgentRegistration(BaseModel):
     agent_id: str = Field(min_length=1, max_length=200)
     role: str = Field(min_length=1, max_length=200)
     allowed_tools: list[str] = Field(default_factory=list)
+    permissions: list[str] = Field(default_factory=list)
 
 
 class GenerateRequest(BaseModel):
@@ -94,6 +95,13 @@ class GenerateRequest(BaseModel):
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
     classification: ContextTier = ContextTier.T3
+
+
+class AuthorizationRequest(BaseModel):
+    """Validate an agent authorization decision."""
+
+    permission: str = Field(min_length=1, max_length=200)
+    resource: str = Field(min_length=1, max_length=500)
 
 
 T3_MARKERS = re.compile(
@@ -160,6 +168,53 @@ class ControlPlane:
         """Return an agent registration in the same tenant."""
         with self._lock:
             return self._agents.get((tenant_id, agent_id))
+
+    def authorize(
+        self,
+        tenant_id: str,
+        agent_id: str,
+        permission: str,
+        resource: str,
+    ) -> dict[str, Any]:
+        """Authorize one scoped agent action with fail-closed defaults."""
+        registration = self.get_agent(tenant_id, agent_id)
+        if registration is None:
+            return {
+                "approved": False,
+                "reason": "Agent is not registered.",
+            }
+
+        granted = set(
+            registration.get("permissions", [])
+        )
+        granted.update(
+            f"tool:{tool}"
+            for tool in registration.get("allowed_tools", [])
+        )
+        if permission not in granted and "*" not in granted:
+            return {
+                "approved": False,
+                "reason": "Permission is not assigned to the agent.",
+            }
+
+        scope_prefix = f"tenant/{tenant_id}/"
+        if resource and not (
+            resource.startswith(scope_prefix)
+            or resource == "*"
+        ):
+            return {
+                "approved": False,
+                "reason": "Resource is outside the tenant scope.",
+            }
+
+        return {
+            "approved": True,
+            "tenant_id": tenant_id,
+            "agent_id": agent_id,
+            "permission": permission,
+            "resource": resource,
+            "reason": "Authorization granted.",
+        }
 
     def assemble_context(
         self,

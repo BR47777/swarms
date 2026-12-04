@@ -10,6 +10,38 @@ from agents.tool import ToolContext
 from bazai_agent import execution
 
 
+def test_google_adk_backend_dispatches_registered_runtime(
+    monkeypatch,
+) -> None:
+    """Route the Google ADK backend through its dedicated adapter."""
+    captured: dict[str, object] = {}
+
+    def fake_google_adk(task, api_key):
+        captured["task"] = task
+        captured["api_key"] = api_key
+        return "Google ADK answer", {"total_tokens": 9}
+
+    monkeypatch.setattr(
+        execution,
+        "_run_google_adk",
+        fake_google_adk,
+    )
+
+    response, usage = execution.run_agent(
+        task="Compare the release options.",
+        api_key="gemini-test-key",
+        backend="google_adk",
+        workflow="single_agent",
+    )
+
+    assert response == "Google ADK answer"
+    assert usage == {"total_tokens": 9}
+    assert captured == {
+        "task": "Compare the release options.",
+        "api_key": "gemini-test-key",
+    }
+
+
 def test_openai_agents_uses_request_key_and_reports_usage(
     monkeypatch,
 ) -> None:

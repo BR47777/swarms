@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 from bazai_agent.control_plane import (
     AgentRegistration,
     ApprovalRequest,
+    AuthorizationRequest,
     ContextAssembleRequest,
     ContextSearchRequest,
     ContextTier,
@@ -45,6 +46,19 @@ from bazai_agent.execution import (
     SwarmWorkflow,
     run_agent,
 )
+from bazai_agent.integrations import (
+    AgentAutoloopAdapter,
+    CredentialReference,
+    GoModelGatewayAdapter,
+    GoogleADKAdapter,
+    IntegrationManager,
+    IntegrationRegistration,
+    IntegrationRegistry,
+    MilvusMemoryAdapter,
+    RedisMemoryAdapter,
+    ScenarioRequest,
+    WakuMemoryAdapter,
+)
 from bazai_agent.langgraph_adapter import LangGraphVerticalSlice
 from bazai_agent.portable_context import AgenticGraphRAGAdapter
 from bazai_agent.protocols import router as protocols_router
@@ -59,6 +73,95 @@ RUNS_LOCK = Lock()
 app = FastAPI(title="BazAI Agent", version="1.0.0")
 app.include_router(protocols_router)
 control_plane = ControlPlane()
+integration_registry = IntegrationRegistry()
+integration_manager = IntegrationManager(integration_registry)
+integration_registry.register(
+    IntegrationRegistration(
+        name="google-adk",
+        kind="runtime",
+        version="2.16.0",
+        credential=CredentialReference(
+            name="Nebius API key",
+            environment_variable="NEBIUS_API_KEY",
+        ),
+    ),
+    GoogleADKAdapter(
+        model=os.getenv(
+            "NEBIUS_MODEL",
+            "zai-org/GLM-5.4",
+        )
+    ),
+)
+integration_registry.register(
+    IntegrationRegistration(
+        name="gomodel",
+        kind="model-gateway",
+        credential=CredentialReference(
+            name="GoModel gateway key",
+            environment_variable="BAZAI_LLM_GATEWAY_API_KEY",
+            required=False,
+        ),
+    ),
+    GoModelGatewayAdapter(),
+)
+integration_registry.register(
+    IntegrationRegistration(
+        name="agent-autoloop",
+        kind="autonomous-execution",
+        credential=CredentialReference(
+            name="agent-autoloop API key",
+            environment_variable="BAZAI_AGENT_AUTOLOOP_API_KEY",
+            required=False,
+        ),
+    ),
+    AgentAutoloopAdapter(),
+)
+integration_registry.register(
+    IntegrationRegistration(
+        name="waku-memory",
+        kind="memory",
+        credential=CredentialReference(
+            name="Waku MCP key",
+            environment_variable="BAZAI_WAKU_API_KEY",
+            required=False,
+        ),
+    ),
+    WakuMemoryAdapter(),
+)
+integration_registry.register(
+    IntegrationRegistration(
+        name="redis",
+        kind="session-state",
+        credential=CredentialReference(
+            name="Redis connection URL",
+            environment_variable="REDIS_URL",
+            required=False,
+        ),
+    ),
+    RedisMemoryAdapter(
+        key_prefix=os.getenv(
+            "REDIS_KEY_PREFIX",
+            "agent-paradise:",
+        )
+    ),
+)
+integration_registry.register(
+    IntegrationRegistration(
+        name="milvus",
+        kind="vector-memory",
+        credential=CredentialReference(
+            name="Milvus token",
+            environment_variable="MILVUS_TOKEN",
+            required=False,
+        ),
+    ),
+    MilvusMemoryAdapter(
+        collection=os.getenv(
+            "MILVUS_COLLECTION",
+            "agent_paradise_memory",
+        )
+    ),
+)
 UI_DIST_DIR = Path(__file__).with_name("ui") / "dist"
 if UI_DIST_DIR.is_dir():
     app.mount(
@@ -122,7 +225,11 @@ class TaskRequest(BaseModel):
 
     task: str = Field(min_length=1, max_length=10_000)
     api_key: SecretStr | None = None
-    backend: Literal["swarms", "openai_agents"] = "openai_agents"
+    backend: Literal[
+        "swarms",
+        "openai_agents",
+        "google_adk",
+    ] = "openai_agents"
     workflow: SwarmWorkflow = "single_agent"
 
     @field_validator("task")
@@ -226,13 +333,14 @@ HTML_PAGE = """<!doctype html>
   </head>
   <body>
     <h1>BazAI Agent</h1>
-    <p>Submit a task to the OpenAI Agents SDK or the Swarms Agent backend.</p>
+    <p>Submit a task to the OpenAI Agents SDK, Google ADK 2.16, or Swarms.</p>
     <form id="task-form">
-      <label for="api-key">OpenAI API key</label>
+      <label for="api-key">Provider API key</label>
       <input id="api-key" name="api_key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
       <label for="backend">Agent backend</label>
       <select id="backend" name="backend">
         <option value="openai_agents">OpenAI Agents SDK</option>
+        <option value="google_adk">Google ADK 2.16</option>
         <option value="swarms">Swarms Agent</option>
       </select>
       <label for="workflow">Swarms workflow</label>
@@ -609,6 +717,137 @@ def control_health() -> dict[str, str]:
     }
 
 
+@app.get("/v1/integrations")
+def list_integrations(
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """List registered Agent Paradise integrations."""
+    del identity
+    entries = integration_registry.list()
+    return {
+        "integrations": entries,
+        "health": {
+            entry["name"]: integration_registry.get(
+                entry["name"]
+            ).adapter.health()
+            for entry in entries
+        },
+    }
+
+
+@app.post("/v1/integrations/scenarios/run")
+def run_integration_scenario(
+    request: ScenarioRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+    nebius_api_key: str | None = Header(
+        default=None,
+        alias="X-Nebius-Api-Key",
+    ),
+    waku_api_key: str | None = Header(
+        default=None,
+        alias="X-Waku-Api-Key",
+    ),
+    waku_url: str | None = Header(
+        default=None,
+        alias="X-Waku-Url",
+    ),
+    gomodel_api_key: str | None = Header(
+        default=None,
+        alias="X-GoModel-Api-Key",
+    ),
+    gomodel_url: str | None = Header(
+        default=None,
+        alias="X-GoModel-Url",
+    ),
+    redis_url: str | None = Header(
+        default=None,
+        alias="X-Redis-Url",
+    ),
+    milvus_uri: str | None = Header(
+        default=None,
+        alias="X-Milvus-Uri",
+    ),
+    milvus_token: str | None = Header(
+        default=None,
+        alias="X-Milvus-Token",
+    ),
+    autoloop_url: str | None = Header(
+        default=None,
+        alias="X-Agent-Autoloop-Url",
+    ),
+    autoloop_api_key: str | None = Header(
+        default=None,
+        alias="X-Agent-Autoloop-Api-Key",
+    ),
+) -> dict[str, Any]:
+    """Execute one registered integration scenario."""
+    tenant_id, agent_id = identity
+    registration = control_plane.get_agent(
+        tenant_id,
+        agent_id,
+    )
+    if registration is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Register the agent before running integrations.",
+        )
+    permission = f"integration:{request.scenario}:execute"
+    authorization = control_plane.authorize(
+        tenant_id,
+        agent_id,
+        permission,
+        f"tenant/{tenant_id}/integrations/{request.scenario}",
+    )
+    if not authorization["approved"] and not control_plane.authorize(
+        tenant_id,
+        agent_id,
+        "integrations:execute",
+        f"tenant/{tenant_id}/integrations/{request.scenario}",
+    )["approved"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Agent is not authorized to execute integrations.",
+        )
+
+    credentials = {
+        key: value.strip()
+        for key, value in {
+            "nebius_api_key": nebius_api_key,
+            "waku_api_key": waku_api_key,
+            "waku_url": waku_url,
+            "gomodel_api_key": gomodel_api_key,
+            "gomodel_url": gomodel_url,
+            "redis_url": redis_url,
+            "milvus_uri": milvus_uri,
+            "milvus_token": milvus_token,
+            "autoloop_url": autoloop_url,
+            "autoloop_api_key": autoloop_api_key,
+        }.items()
+        if value and value.strip()
+    }
+    request.context["tenant_id"] = tenant_id
+    request.context["agent_id"] = agent_id
+    request.context["credentials"] = credentials
+    result = integration_manager.execute_scenario(request)
+    if not result.success:
+        raise HTTPException(
+            status_code=404
+            if "not registered" in (result.error or "")
+            else 502,
+            detail=result.error or "Scenario execution failed.",
+        )
+    return result.model_dump()
+
+
+@app.get("/v1/integrations/audit")
+def integration_audit(
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Return recent integration scenario audit records."""
+    del identity
+    return {"records": integration_manager.audit()}
+
+
 @app.post("/v1/context/assemble")
 def assemble_context(
     request: ContextAssembleRequest,
@@ -847,6 +1086,21 @@ def register_agent(
     return control_plane.register_agent(
         tenant_id,
         registration,
+    )
+
+
+@app.post("/v1/agents/authorize")
+def authorize_agent(
+    request: AuthorizationRequest,
+    identity: tuple[str, str] = Depends(require_control_identity),
+) -> dict[str, Any]:
+    """Authorize a tenant-scoped agent permission and resource."""
+    tenant_id, agent_id = identity
+    return control_plane.authorize(
+        tenant_id,
+        agent_id,
+        request.permission,
+        request.resource,
     )
 
 
@@ -1440,10 +1694,28 @@ def run_task(
         request.api_key.get_secret_value()
         if request.api_key is not None
         else ""
-    ).strip() or os.getenv("OPENAI_API_KEY", "").strip()
+    ).strip()
+    if not api_key and request.backend == "google_adk":
+        api_key = os.getenv("NEBIUS_API_KEY", "").strip()
+    if not api_key and request.backend != "google_adk":
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
+        expected = (
+            "NEBIUS_API_KEY"
+            if request.backend == "google_adk"
+            else "OPENAI_API_KEY"
+        )
+        message = (
+            f"Enter a Nebius API key or configure "
+            f"{expected} for the server."
+            if request.backend == "google_adk"
+            else (
+                "Enter an OpenAI API key or configure "
+                "OPENAI_API_KEY for the server."
+            )
+        )
         return _json_error(
-            "Enter an OpenAI API key or configure OPENAI_API_KEY for the server.",
+            message,
             status_code=503,
             backend=request.backend,
             workflow=request.workflow,
@@ -1461,17 +1733,18 @@ def run_task(
         )
 
     validation_started_at = perf_counter()
-    validation_status, validation_error = _validate_openai_key(
-        api_key
-    )
-    if validation_error is not None:
-        return _json_error(
-            validation_error,
-            status_code=validation_status or 502,
-            execution_seconds=perf_counter() - validation_started_at,
-            backend=request.backend,
-            workflow=request.workflow,
+    if request.backend != "google_adk":
+        validation_status, validation_error = _validate_openai_key(
+            api_key
         )
+        if validation_error is not None:
+            return _json_error(
+                validation_error,
+                status_code=validation_status or 502,
+                execution_seconds=perf_counter() - validation_started_at,
+                backend=request.backend,
+                workflow=request.workflow,
+            )
 
     run_id = str(uuid4())
     with RUNS_LOCK:

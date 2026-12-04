@@ -18,7 +18,117 @@ type Settings = {
   apiKey: string;
   openaiKey: string;
   nebiusKey: string;
+  adkNebiusKey: string;
+  wakuUrl: string;
+  wakuKey: string;
+  goModelUrl: string;
+  goModelKey: string;
+  redisUrl: string;
+  milvusUri: string;
+  milvusToken: string;
+  autoLoopUrl: string;
+  autoLoopKey: string;
 };
+
+type IntegrationName =
+  | "google-adk"
+  | "waku-memory"
+  | "gomodel"
+  | "redis"
+  | "milvus"
+  | "agent-autoloop";
+
+const MODULES: Array<{
+  id: IntegrationName;
+  title: string;
+  category: string;
+  summary: string;
+  steps: string[];
+  demoTask: string;
+}> = [
+  {
+    id: "google-adk",
+    title: "Google ADK 2.16",
+    category: "Agent runtime",
+    summary:
+      "Run a Nebius-backed ADK agent with per-request credentials, retry policy, and execution metrics.",
+    steps: [
+      "Provide a Nebius API key in Connectors.",
+      "Submit a task to the ADK runtime.",
+      "Review the response, token usage, and run time."
+    ],
+    demoTask:
+      "Explain how ADK retry handling improves reliability in a multi-agent workflow."
+  },
+  {
+    id: "waku-memory",
+    title: "Waku Memory",
+    category: "Persistent memory",
+    summary:
+      "Discover Waku MCP tools and retrieve authorized shared agent memory.",
+    steps: [
+      "Configure the Waku MCP endpoint and API key.",
+      "Search memory with this tenant and agent identity.",
+      "Inspect the MCP tool and returned evidence."
+    ],
+    demoTask:
+      "Find relevant project decisions and summarize the most recent one."
+  },
+  {
+    id: "gomodel",
+    title: "GoModel Gateway",
+    category: "Model routing",
+    summary:
+      "Send a model request through the configured gateway and inspect its response and usage.",
+    steps: [
+      "Configure the gateway URL and API key.",
+      "Route a task through the gateway.",
+      "Review the provider response and execution record."
+    ],
+    demoTask:
+      "Summarize how a model gateway can route and fail over requests."
+  },
+  {
+    id: "redis",
+    title: "Redis Session State",
+    category: "Short-term memory",
+    summary:
+      "Read tenant- and agent-namespaced execution state without exposing connection details.",
+    steps: [
+      "Provide a Redis connection URL.",
+      "Choose a key to inspect.",
+      "Review the scoped value returned by Redis."
+    ],
+    demoTask: "agent-paradise-demo"
+  },
+  {
+    id: "milvus",
+    title: "Milvus Vector Memory",
+    category: "Semantic retrieval",
+    summary:
+      "Search a Milvus collection with an explicit query vector and tenant/agent filters.",
+    steps: [
+      "Configure the Milvus URI and token.",
+      "Provide a vector matching the collection schema.",
+      "Review nearest-neighbor results and metadata."
+    ],
+    demoTask: "Retrieve semantically related agent memories."
+  },
+  {
+    id: "agent-autoloop",
+    title: "Agent Autoloop",
+    category: "Autonomous execution",
+    summary:
+      "Send an event into Agent Autoloop so its configured rules can schedule and execute work.",
+    steps: [
+      "Configure the Agent Autoloop hub URL and API key.",
+      "Emit a uniquely identified event.",
+      "Review the hub acknowledgment and continue execution there."
+    ],
+    demoTask:
+      "Demonstrate an event-triggered follow-up task from Agent Paradise."
+  }
+];
 
 type Provider = "openai" | "nebius";
 
@@ -80,7 +190,17 @@ function readSettings(): Settings {
         agentId: parsed.agentId ?? "bazai-agent",
         apiKey: "",
         openaiKey: "",
-        nebiusKey: ""
+        nebiusKey: "",
+        adkNebiusKey: "",
+        wakuUrl: "",
+        wakuKey: "",
+        goModelUrl: "",
+        goModelKey: "",
+        redisUrl: "",
+        milvusUri: "",
+        milvusToken: "",
+        autoLoopUrl: "",
+        autoLoopKey: ""
       };
     }
   } catch {
@@ -91,7 +211,17 @@ function readSettings(): Settings {
     agentId: "bazai-agent",
     apiKey: "",
     openaiKey: "",
-    nebiusKey: ""
+    nebiusKey: "",
+    adkNebiusKey: "",
+    wakuUrl: "",
+    wakuKey: "",
+    goModelUrl: "",
+    goModelKey: "",
+    redisUrl: "",
+    milvusUri: "",
+    milvusToken: "",
+    autoLoopUrl: "",
+    autoLoopKey: ""
   };
 }
 
@@ -125,6 +255,15 @@ export default function App() {
     useState(false);
   const [providerValidationError, setProviderValidationError] =
     useState("");
+  const [integrationName, setIntegrationName] =
+    useState<IntegrationName>("google-adk");
+  const [integrationTask, setIntegrationTask] = useState(
+    MODULES[0].demoTask
+  );
+  const [integrationVector, setIntegrationVector] = useState("");
+  const [integrationBusy, setIntegrationBusy] = useState(false);
+  const [integrationOutput, setIntegrationOutput] = useState("");
+  const [integrationError, setIntegrationError] = useState("");
   const [selectedProvider, setSelectedProvider] =
     useState<Provider>("openai");
   const selectedProviderRef = useRef<Provider>("openai");
@@ -295,6 +434,150 @@ export default function App() {
     }
   }
 
+  async function runIntegrationScenario() {
+    if (!settings.tenantId.trim() || !settings.agentId.trim()) {
+      setIntegrationError(
+        "Set a tenant ID and agent ID before running a connector."
+      );
+      return;
+    }
+    if (!integrationTask.trim()) {
+      setIntegrationError("Enter a task for the connector.");
+      return;
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "X-Tenant-ID": settings.tenantId.trim(),
+      "X-Agent-ID": settings.agentId.trim()
+    };
+    if (settings.apiKey) {
+      headers.Authorization = `Bearer ${settings.apiKey}`;
+    }
+
+    const credentialHeaders: Partial<Record<IntegrationName, string>> = {
+      "google-adk": settings.adkNebiusKey
+        ? "X-Nebius-Api-Key"
+        : undefined,
+      "waku-memory": settings.wakuKey
+        ? "X-Waku-Api-Key"
+        : undefined,
+      gomodel: settings.goModelKey
+        ? "X-GoModel-Api-Key"
+        : undefined,
+      redis: settings.redisUrl ? "X-Redis-Url" : undefined,
+      milvus: settings.milvusToken
+        ? "X-Milvus-Token"
+        : undefined,
+      "agent-autoloop": settings.autoLoopKey
+        ? "X-Agent-Autoloop-Api-Key"
+        : undefined
+    };
+    const credentialValues: Partial<Record<IntegrationName, string>> = {
+      "google-adk": settings.adkNebiusKey,
+      "waku-memory": settings.wakuKey,
+      gomodel: settings.goModelKey,
+      redis: settings.redisUrl,
+      milvus: settings.milvusToken,
+      "agent-autoloop": settings.autoLoopKey
+    };
+    const headerName = credentialHeaders[integrationName];
+    const credentialValue = credentialValues[integrationName]?.trim();
+    if (headerName && credentialValue) {
+      headers[headerName] = credentialValue;
+    }
+    if (integrationName === "waku-memory" && settings.wakuUrl.trim()) {
+      headers["X-Waku-Url"] = settings.wakuUrl.trim();
+    }
+    if (integrationName === "gomodel") {
+      if (settings.goModelUrl.trim()) {
+        headers["X-GoModel-Url"] = settings.goModelUrl.trim();
+      }
+    }
+    if (integrationName === "milvus") {
+      if (settings.milvusUri.trim()) {
+        headers["X-Milvus-Uri"] = settings.milvusUri.trim();
+      }
+    }
+    if (integrationName === "agent-autoloop") {
+      if (settings.autoLoopUrl.trim()) {
+        headers["X-Agent-Autoloop-Url"] =
+          settings.autoLoopUrl.trim();
+      }
+    }
+
+    const context: Record<string, unknown> = {
+      tenant_id: settings.tenantId.trim(),
+      agent_id: settings.agentId.trim()
+    };
+    if (integrationName === "waku-memory") {
+      context.operation = "search";
+    } else if (integrationName === "redis") {
+      context.operation = "get";
+      context.key = integrationTask.trim();
+    } else if (integrationName === "milvus") {
+      context.operation = "search";
+      try {
+        context.vector = JSON.parse(integrationVector);
+      } catch {
+        setIntegrationError("Milvus vector must be valid JSON.");
+        return;
+      }
+    } else if (integrationName === "agent-autoloop") {
+      context.operation = "event";
+      context.event_type = "agent.paradise.task";
+      context.event_id = crypto.randomUUID();
+    }
+
+    setIntegrationBusy(true);
+    setIntegrationError("");
+    setIntegrationOutput("");
+    try {
+      const registration = await fetch("/v1/agents/register", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          agent_id: settings.agentId.trim(),
+          role: "connector-operator",
+          allowed_tools: [],
+          permissions: [
+            `integration:${integrationName}:execute`
+          ]
+        })
+      });
+      if (!registration.ok) {
+        throw await responseError(registration);
+      }
+
+      const response = await fetch(
+        "/v1/integrations/scenarios/run",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            scenario: integrationName,
+            task: integrationTask.trim(),
+            context
+          })
+        }
+      );
+      if (!response.ok) {
+        throw await responseError(response);
+      }
+      setIntegrationOutput(
+        JSON.stringify(await response.json(), null, 2)
+      );
+    } catch (error) {
+      setIntegrationError(
+        error instanceof Error
+          ? error.message
+          : "Connector execution failed."
+      );
+    } finally {
+      setIntegrationBusy(false);
+    }
+  }
+
   const reportItems = report?.verification?.checks
     ? Object.entries(report.verification.checks)
     : [];
@@ -303,6 +586,25 @@ export default function App() {
         ([key]) => key.includes("total")
       )?.[1]
     : undefined;
+  const activeModule = MODULES.find(
+    (module) => module.id === integrationName
+  )!;
+  const connectorConfigured: Record<IntegrationName, boolean> = {
+    "google-adk": Boolean(settings.adkNebiusKey.trim()),
+    "waku-memory": Boolean(
+      settings.wakuUrl.trim() && settings.wakuKey.trim()
+    ),
+    gomodel: Boolean(
+      settings.goModelUrl.trim() && settings.goModelKey.trim()
+    ),
+    redis: Boolean(settings.redisUrl.trim()),
+    milvus: Boolean(
+      settings.milvusUri.trim() && settings.milvusToken.trim()
+    ),
+    "agent-autoloop": Boolean(
+      settings.autoLoopUrl.trim() && settings.autoLoopKey.trim()
+    )
+  };
 
   return (
     <div className="app-frame">
@@ -327,6 +629,12 @@ export default function App() {
             onClick={() => setActiveSection("runs")}
           >
             <span className="nav-icon">◷</span> Run overview
+          </button>
+          <button
+            className={activeSection === "modules" ? "selected" : ""}
+            onClick={() => setActiveSection("modules")}
+          >
+            <span className="nav-icon">▦</span> Modules
           </button>
           <button
             className={activeSection === "governance" ? "selected" : ""}
@@ -382,7 +690,167 @@ export default function App() {
         </header>
 
         <div className="content-wrap">
-          {activeSection === "settings" ? (
+          {activeSection === "modules" ? (
+            <section className="modules-view">
+              <p className="eyebrow">Integration showcase</p>
+              <h1>Agent Paradise modules</h1>
+              <p className="intro">
+                A guided, runnable walkthrough for every connected
+                capability. Select a module to present its role,
+                setup flow, and live experience.
+              </p>
+              <div
+                className="module-tabs"
+                role="tablist"
+                aria-label="Integration modules"
+              >
+                {MODULES.map((module) => (
+                  <button
+                    key={module.id}
+                    className={
+                      integrationName === module.id
+                        ? "module-tab selected"
+                        : "module-tab"
+                    }
+                    role="tab"
+                    aria-selected={integrationName === module.id}
+                    onClick={() => {
+                      setIntegrationName(module.id);
+                      setIntegrationTask(module.demoTask);
+                      setIntegrationError("");
+                      setIntegrationOutput("");
+                    }}
+                  >
+                    {module.title}
+                  </button>
+                ))}
+              </div>
+              <div className="module-showcase">
+                <div className="module-main">
+                  <div className="module-heading">
+                    <div>
+                      <p className="eyebrow">{activeModule.category}</p>
+                      <h2>{activeModule.title}</h2>
+                    </div>
+                    <span
+                      className={
+                        connectorConfigured[integrationName]
+                          ? "module-status ready"
+                          : "module-status"
+                      }
+                    >
+                      {connectorConfigured[integrationName]
+                        ? "CREDENTIALS READY"
+                        : "SETUP REQUIRED"}
+                    </span>
+                  </div>
+                  <p className="module-summary">
+                    {activeModule.summary}
+                  </p>
+                  <div className="module-walkthrough">
+                    <p className="eyebrow">Module walkthrough</p>
+                    {activeModule.steps.map((step, index) => (
+                      <div className="walkthrough-step" key={step}>
+                        <span>{String(index + 1).padStart(2, "0")}</span>
+                        <p>{step}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <label className="module-task">
+                    Live demo task
+                    <textarea
+                      value={integrationTask}
+                      onChange={(event) =>
+                        setIntegrationTask(event.target.value)
+                      }
+                      rows={3}
+                    />
+                  </label>
+                  {integrationName === "milvus" && (
+                    <label className="module-task">
+                      Query vector (JSON array)
+                      <input
+                        value={integrationVector}
+                        onChange={(event) =>
+                          setIntegrationVector(event.target.value)
+                        }
+                        placeholder="[0.1, 0.2, ...] matching the collection dimension"
+                      />
+                    </label>
+                  )}
+                  <div className="module-actions">
+                    <button
+                      className="validate-button"
+                      onClick={() => setActiveSection("settings")}
+                    >
+                      Configure connector
+                    </button>
+                    <button
+                      className="primary-button"
+                      disabled={
+                        integrationBusy ||
+                        !connectorConfigured[integrationName]
+                      }
+                      onClick={() =>
+                        void runIntegrationScenario()
+                      }
+                    >
+                      {integrationBusy
+                        ? "Running module…"
+                        : "Run live walkthrough"}
+                    </button>
+                  </div>
+                  {!connectorConfigured[integrationName] && (
+                    <p className="module-note">
+                      Add this module’s connection details in
+                      Connection before running the live walkthrough.
+                    </p>
+                  )}
+                  {integrationError && (
+                    <div className="error-banner" role="alert">
+                      {integrationError}
+                    </div>
+                  )}
+                  {integrationOutput && (
+                    <pre className="connector-output">
+                      {integrationOutput}
+                    </pre>
+                  )}
+                </div>
+                <aside className="module-rail">
+                  <p className="eyebrow">Presentation flow</p>
+                  <div className="rail-item active">
+                    <span>01</span>
+                    <div>
+                      <strong>What it does</strong>
+                      <small>Capability and role</small>
+                    </div>
+                  </div>
+                  <div className="rail-item">
+                    <span>02</span>
+                    <div>
+                      <strong>Connect securely</strong>
+                      <small>Credentials remain transient</small>
+                    </div>
+                  </div>
+                  <div className="rail-item">
+                    <span>03</span>
+                    <div>
+                      <strong>Run the experience</strong>
+                      <small>Real connector execution</small>
+                    </div>
+                  </div>
+                  <div className="rail-callout">
+                    <strong>Demo-ready</strong>
+                    <p>
+                      Each tab is a self-contained walkthrough with
+                      credential status and live results.
+                    </p>
+                  </div>
+                </aside>
+              </div>
+            </section>
+          ) : activeSection === "settings" ? (
             <section className="settings-view">
               <p className="eyebrow">Workspace setup</p>
               <h1>Connect your agent identity</h1>
@@ -490,6 +958,232 @@ export default function App() {
                   <div className="error-banner" role="alert">
                     {providerValidationError}
                   </div>
+                )}
+                <h2>Integration connectors</h2>
+                <p className="muted">
+                  Connector credentials stay in this page’s memory
+                  and are sent only with each HTTPS request.
+                </p>
+                <label>
+                  Connector
+                  <select
+                    value={integrationName}
+                    onChange={(event) =>
+                      setIntegrationName(
+                        event.target.value as IntegrationName
+                      )
+                    }
+                  >
+                    <option value="google-adk">Google ADK 2.16</option>
+                    <option value="waku-memory">Waku Memory</option>
+                    <option value="gomodel">GoModel gateway</option>
+                    <option value="redis">Redis session state</option>
+                    <option value="milvus">Milvus vector memory</option>
+                    <option value="agent-autoloop">
+                      Agent Autoloop
+                    </option>
+                  </select>
+                </label>
+                {integrationName === "google-adk" && (
+                  <label>
+                    Nebius API key for Google ADK
+                    <input
+                      type="password"
+                      value={settings.adkNebiusKey}
+                      onChange={(event) =>
+                        updateSettings({
+                          ...settings,
+                          adkNebiusKey: event.target.value
+                        })
+                      }
+                      autoComplete="new-password"
+                      placeholder="Nebius API key"
+                    />
+                    <small>
+                      Separate from the model provider key; held in
+                      page memory and sent only with this connector.
+                    </small>
+                  </label>
+                )}
+                {integrationName === "waku-memory" && (
+                  <>
+                    <label>
+                      Waku MCP URL
+                      <input
+                        value={settings.wakuUrl}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            wakuUrl: event.target.value
+                          })
+                        }
+                        placeholder="https://..."
+                      />
+                    </label>
+                    <label>
+                      Waku API key
+                      <input
+                        type="password"
+                        value={settings.wakuKey}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            wakuKey: event.target.value
+                          })
+                        }
+                        autoComplete="new-password"
+                      />
+                    </label>
+                  </>
+                )}
+                {integrationName === "gomodel" && (
+                  <>
+                    <label>
+                      GoModel gateway URL
+                      <input
+                        value={settings.goModelUrl}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            goModelUrl: event.target.value
+                          })
+                        }
+                        placeholder="https://..."
+                      />
+                    </label>
+                    <label>
+                      GoModel API key
+                      <input
+                        type="password"
+                        value={settings.goModelKey}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            goModelKey: event.target.value
+                          })
+                        }
+                        autoComplete="new-password"
+                      />
+                    </label>
+                  </>
+                )}
+                {integrationName === "redis" && (
+                  <label>
+                    Redis connection URL
+                    <input
+                      type="password"
+                      value={settings.redisUrl}
+                      onChange={(event) =>
+                        updateSettings({
+                          ...settings,
+                          redisUrl: event.target.value
+                        })
+                      }
+                      autoComplete="new-password"
+                      placeholder="rediss://..."
+                    />
+                  </label>
+                )}
+                {integrationName === "milvus" && (
+                  <>
+                    <label>
+                      Milvus URI
+                      <input
+                        value={settings.milvusUri}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            milvusUri: event.target.value
+                          })
+                        }
+                        placeholder="https://..."
+                      />
+                    </label>
+                    <label>
+                      Milvus token
+                      <input
+                        type="password"
+                        value={settings.milvusToken}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            milvusToken: event.target.value
+                          })
+                        }
+                        autoComplete="new-password"
+                      />
+                    </label>
+                    <label>
+                      Query vector (JSON array)
+                      <input
+                        value={integrationVector}
+                        onChange={(event) =>
+                          setIntegrationVector(event.target.value)
+                        }
+                        placeholder="[0.1, 0.2, ...]"
+                      />
+                    </label>
+                  </>
+                )}
+                {integrationName === "agent-autoloop" && (
+                  <>
+                    <label>
+                      Agent Autoloop URL
+                      <input
+                        value={settings.autoLoopUrl}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            autoLoopUrl: event.target.value
+                          })
+                        }
+                        placeholder="http://127.0.0.1:..."
+                      />
+                    </label>
+                    <label>
+                      Agent Autoloop API key
+                      <input
+                        type="password"
+                        value={settings.autoLoopKey}
+                        onChange={(event) =>
+                          updateSettings({
+                            ...settings,
+                            autoLoopKey: event.target.value
+                          })
+                        }
+                        autoComplete="new-password"
+                      />
+                    </label>
+                  </>
+                )}
+                <label>
+                  Connector task / query
+                  <input
+                    value={integrationTask}
+                    onChange={(event) =>
+                      setIntegrationTask(event.target.value)
+                    }
+                    placeholder="Enter a safe test query or task"
+                  />
+                </label>
+                <button
+                  className="validate-button"
+                  disabled={integrationBusy}
+                  onClick={() => void runIntegrationScenario()}
+                >
+                  {integrationBusy
+                    ? "Running connector…"
+                    : "Run connector"}
+                </button>
+                {integrationError && (
+                  <div className="error-banner" role="alert">
+                    {integrationError}
+                  </div>
+                )}
+                {integrationOutput && (
+                  <pre className="connector-output">
+                    {integrationOutput}
+                  </pre>
                 )}
               </div>
             </section>

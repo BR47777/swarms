@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 if TYPE_CHECKING:
     from swarms import Agent
 
-AgentBackend = Literal["swarms", "openai_agents"]
+AgentBackend = Literal["swarms", "openai_agents", "google_adk"]
 SwarmWorkflow = Literal[
     "single_agent",
     "sequential",
@@ -114,6 +114,14 @@ def run_agent(
     Returns:
         The final response and provider-reported token usage.
     """
+    if backend == "google_adk":
+        if workflow != "single_agent":
+            raise ValueError(
+                "Google ADK workflows require the google_adk backend "
+                "with a registered scenario."
+            )
+        return _run_google_adk(task, api_key)
+
     if backend == "openai_agents":
         if workflow != "single_agent":
             raise ValueError(
@@ -453,19 +461,29 @@ def run_protocol_task(task: str) -> str:
     Returns:
         The agent's final response.
     """
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError(
-            "The server has no OpenAI API key configured."
-        )
-
     backend_value = os.getenv(
         "BAZAI_DEFAULT_BACKEND", "openai_agents"
     ).strip()
+    api_key = (
+        os.getenv("NEBIUS_API_KEY", "").strip()
+        if backend_value == "google_adk"
+        else os.getenv("OPENAI_API_KEY", "").strip()
+    )
+    if not api_key:
+        required = (
+            "NEBIUS_API_KEY"
+            if backend_value == "google_adk"
+            else "OPENAI_API_KEY"
+        )
+        raise RuntimeError(
+            f"The server has no {required} configured."
+        )
     if backend_value == "swarms":
         backend: AgentBackend = "swarms"
     elif backend_value == "openai_agents":
         backend = "openai_agents"
+    elif backend_value == "google_adk":
+        backend = "google_adk"
     else:
         raise RuntimeError("The configured agent backend is invalid.")
 
@@ -475,6 +493,34 @@ def run_protocol_task(task: str) -> str:
         backend=backend,
     )
     return response
+
+
+def _run_google_adk(
+    task: str,
+    api_key: str,
+) -> tuple[str, dict[str, int] | None]:
+    """Run one task with Google ADK 2.16 and Nebius.
+
+    Args:
+        task: The task submitted by the caller.
+        api_key: The Nebius API key for this run.
+
+    Returns:
+        The final response and provider-reported token usage.
+    """
+    from bazai_agent.integrations import GoogleADKAdapter
+
+    result = GoogleADKAdapter().execute(
+        task,
+        context={
+            "credentials": {"nebius_api_key": api_key},
+        },
+    )
+    usage = result.get("usage")
+    return (
+        str(result["response"]),
+        usage if isinstance(usage, dict) else None,
+    )
 
 
 def _run_openai_agents(

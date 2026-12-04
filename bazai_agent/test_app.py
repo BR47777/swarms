@@ -34,6 +34,43 @@ def test_blank_task_is_rejected() -> None:
     assert response.status_code == 422
 
 
+def test_google_adk_uses_nebius_key_without_openai_validation(
+    monkeypatch,
+) -> None:
+    """Accept NEBIUS_API_KEY for Google ADK task execution."""
+    monkeypatch.setenv("NEBIUS_API_KEY", "nebius-test-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    captured: dict[str, str] = {}
+
+    def fake_run_agent(task, api_key, backend, workflow):
+        captured["api_key"] = api_key
+        return "Google answer", {"total_tokens": 7}
+
+    monkeypatch.setattr(
+        app_module,
+        "run_agent",
+        fake_run_agent,
+    )
+
+    response = client.post(
+        "/api/run",
+        json={
+            "task": "Design a multi-agent workflow.",
+            "backend": "google_adk",
+            "workflow": "single_agent",
+        },
+    )
+
+    assert response.status_code == 202
+    run_id = response.json()["run_id"]
+    status = client.get(f"/api/runs/{run_id}")
+    assert status.json()["status"] == "completed"
+    assert status.json()["result"]["response"] == "Google answer"
+    assert status.json()["result"]["backend"] == "google_adk"
+    assert captured["api_key"] == "nebius-test-key"
+
+
 def test_missing_api_key_is_reported(monkeypatch) -> None:
     """Return a configuration error when the OpenAI key is absent."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -46,6 +83,27 @@ def test_missing_api_key_is_reported(monkeypatch) -> None:
     assert response.json()["error"] == (
         "Enter an OpenAI API key or configure OPENAI_API_KEY for the server."
     )
+
+
+def test_google_adk_does_not_fall_back_to_openai_key(
+    monkeypatch,
+) -> None:
+    """Require a Nebius key for ADK even when OpenAI is configured."""
+    monkeypatch.delenv("NEBIUS_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    response = client.post(
+        "/api/run",
+        json={
+            "task": "Design a multi-agent workflow.",
+            "backend": "google_adk",
+            "workflow": "single_agent",
+        },
+    )
+
+    assert response.status_code == 503
+    assert "Nebius API key" in response.json()["error"]
 
 
 def test_success_returns_async_run_result_and_usage(
